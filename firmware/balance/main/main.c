@@ -21,12 +21,14 @@ static TickType_t tick;
 static int64_t last;
 
 typedef struct {
-    int us;
+    int64_t us;
     uint16_t raw[2];
     float a[3], g[3], angle, rate, q[2], amps[2];
 } record_t;
-static record_t trace[1700];
-static int count;
+enum { TRACE_MAX=1700, HOLD_FRAMES=3000/PERIOD_MS };
+static record_t trace[TRACE_MAX];
+static int count, oldest;
+static int capacity=TRACE_MAX;
 
 static bool gates(int level)
 {
@@ -82,10 +84,13 @@ static const char *sample(int enabled, float *dt)
     return NULL;
 }
 
-static void record(int us, const balance_t *b, float phase)
+static void record(int64_t us, const balance_t *b, float phase)
 {
-    if (count >= (int)(sizeof(trace)/sizeof(trace[0]))) return;
-    record_t *r=&trace[count++];
+    // Finite runs retain the original prefix. Only HOLD overwrites old frames.
+    if (count==TRACE_MAX) return;
+    record_t *r=&trace[(oldest+count)%capacity];
+    if (count==capacity) oldest=(oldest+1)%capacity;
+    else ++count;
     r->us=us;
     r->angle=b ? b->pitch : phase;
     r->rate=b ? b->rate : 0;
@@ -177,22 +182,22 @@ static const char *wait_upright(mounting_t *m, float a[3])
     return "upright";
 }
 
-// One short FIFO write twice per second. Never wait for a serial reader
-// or accumulate a trace in RAM while balancing indefinitely.
+// One short FIFO write twice per second. Dump the ring only after both gates are off.
 static bool report_live(const balance_t *b, int64_t us)
 {
     char line[120];
     int n=snprintf(line,sizeof(line),
-        "LIVE ms=%lld tilt_mdeg=%d travel_mrad=%d,%d peak_mA=%d,%d EN=%d,%d\n",
+        "LIVE ms=%lld tilt_mdeg=%d travel_mrad=%d,%d peak_mA=%d,%d pos_mrad=%d EN=%d,%d\n",
         (long long)(us/1000),(int)(b->pitch*360000/tau),
         (int)(1000*b->travel[0]),(int)(1000*b->travel[1]),
-        (int)peak[0],(int)peak[1],gpio_get_level(EN1),gpio_get_level(EN2));
+        (int)peak[0],(int)peak[1],(int)(1000*b->position),gpio_get_level(EN1),gpio_get_level(EN2));
     return n>0 && n<(int)sizeof(line) && uart_tx_chars(UART_NUM_0,line,n)==n;
 }
 
 static const char *powered(const mounting_t *m, const float up[3], bool hold)
 {
     if (hold && !m) return "params";
+    if (hold) capacity=HOLD_FRAMES;
     balance_t b={0};
     if (m && !balance_init(&b,m,up)) return "upright";
     float dt;
@@ -220,7 +225,7 @@ static const char *powered(const mounting_t *m, const float up[3], bool hold)
             err=balance_step(&b,dt,frame.imu.accel_m_s2,frame.imu.gyro_rad_s,
                              frame.wheel[0].speed_rad_s,frame.wheel[1].speed_rad_s);
             if (err) {
-                if (!hold) record((int)us,&b,0);
+                record(us,&b,0);
                 return err;
             }
         } else {
@@ -236,8 +241,8 @@ static const char *powered(const mounting_t *m, const float up[3], bool hold)
             float angle=m ? electrical(i,frame.wheel[i].angle_rad,m->zero[i]) : phase;
             if (p4_wheel_set_dq(i,angle,d,m ? b.q[i] : 0)!=ESP_OK) return "pwm";
         }
-        if (!hold) record((int)us,m ? &b : NULL,phase);
-        else if (us>=next_report) {
+        record(us,m ? &b : NULL,phase);
+        if (hold && us>=next_report) {
             if (!report_live(&b,us)) return "telemetry";
             next_report+=500000;
         }
@@ -259,7 +264,7 @@ static const char *passive(void)
             trigger=last;
         if (!(n%4)) {
             // Keep the initial upright sample, then capture from the first tilt.
-            if (count<8 || trigger) record((int)(last-start),NULL,0);
+            if (count<8 || trigger) record(last-start,NULL,0);
         }
         if (trigger && last-trigger>=8000000) return "passive";
     }
@@ -318,9 +323,9 @@ void app_main(void)
             light((p4_rgb_t){12,0,0});
             for (int i=0;i<count;++i) {
                 if (!(i%8)) vTaskDelay(1);  // Let IDLE0 run during the post-stop UART dump.
-                const record_t *r=&trace[i];
-                printf("D,%d,%u,%u,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.1f,%.1f\n",
-                    r->us,r->raw[0],r->raw[1],r->a[0],r->a[1],r->a[2],r->g[0],r->g[1],r->g[2],
+                const record_t *r=&trace[(oldest+i)%capacity];
+                printf("D,%lld,%u,%u,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.1f,%.1f\n",
+                    (long long)r->us,r->raw[0],r->raw[1],r->a[0],r->a[1],r->a[2],r->g[0],r->g[1],r->g[2],
                     r->angle,r->rate,r->q[0],r->q[1],r->amps[0],r->amps[1]);
             }
             puts("DONE");

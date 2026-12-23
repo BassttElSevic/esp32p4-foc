@@ -90,10 +90,51 @@ static void guards(void)
     expect(balance_step(&b,0.010f,upright,still,0,0),"saturation");
 }
 
+// Small-angle wheeled pendulum, no slip. These illustrative plant parameters
+// test feedback signs and settling, not the disturbance limit on the real car.
+static void impulse(float m, float v, float rate)
+{
+    const float h=0.065f, radius=0.04f, M=m+0.24f, mh=m*h;
+    const float J=m*(h*h+0.05f*0.05f), determinant=M*J-mh*mh;
+    const float dt=0.005f;
+    float x=0, pitch=0, peak=0, peak_tilt=0, ax=0, alpha=0;
+    float a[]={9.81f,0,0}, gyro[]={0,0,0};
+    balance_t b;
+    assert(balance_init(&b,&mount,a));
+    for (int n=0;n<2400;++n) {
+        float w=v/radius-rate;
+        const char *fault=balance_step(&b,dt,a,gyro,-w,w);
+        if (fault) printf("fault at %d: %s\n",n,fault);
+        assert(!fault);
+        // A one-sample IMU delay and an accelerometer above the axle.
+        gyro[1]=rate;
+        a[2]=9.81f*pitch-ax-0.07f*alpha;
+        float torque=(0.09f/5.5f)*(12*(b.q[0]+b.q[1])-2*0.06f*w);
+        float force=torque/radius, moment=mh*9.81f*pitch-torque;
+        ax=(J*force-mh*moment)/determinant;
+        alpha=(M*moment-mh*force)/determinant;
+        x+=dt*(v+0.5f*dt*ax);
+        pitch+=dt*(rate+0.5f*dt*alpha);
+        v+=dt*ax;
+        rate+=dt*alpha;
+        peak=fmaxf(peak,fabsf(x));
+        peak_tilt=fmaxf(peak_tilt,fabsf(pitch));
+    }
+    printf("m=%.2f x_peak=%.4f x_end=%.4f peak_rad=%.4f v_final=%.4f\n",m,peak,x,peak_tilt,v);
+    fflush(stdout);
+    assert(peak>0.001f && fabsf(x)<0.15f*peak && fabsf(v)<0.005f && fabsf(pitch)<0.002f);
+}
+
 int main(void)
 {
     signs();
     guards();
+    for (int s=-1; s<=1; s+=2) {
+        impulse(0.75f,s*0.05f,0);
+        impulse(1.5f,s*0.05f,0);
+        impulse(0.75f,0,s*0.12f);
+        impulse(1.5f,0,s*0.12f);
+    }
     puts("Balance orientation, electrical angle, wheel signs and stop guards passed.");
     return 0;
 }
