@@ -31,6 +31,8 @@
 ```text
 .
 ├── firmware/
+│   ├── components/p4_devices/  双轮、MPU-6050、EC11 和双灯珠设备接口
+│   ├── device-check/      12 月 15 日插板的双轮与 IMU 禁能自检
 │   ├── foc/               主工程：FOC 速度环 + dq 电流环 + AS5600 + 电流采样
 │   ├── encoder-ec11/      EC11 机械编码器正交解码 + WS2812 色相跟随
 │   ├── led-gpio52/        GPIO52 点灯测试（PWM 与 WS2812 两段）
@@ -213,6 +215,8 @@ iu = SENSE_SIGN * (mv_u - offset_u) / sens;
 ---
 
 ## 引脚配置
+
+2026-12-15 插板使用 [p4_devices](firmware/components/p4_devices/README.md)。新组件按端子顺序定义 U/V/W，M2 使用 GPIO27/32/26，IMU 与 M2 编码器共用 GPIO8/7。原单电机实验工程保留各自当时的映射。
 
 详见 [`docs/pinout.md`](docs/pinout.md)。
 
