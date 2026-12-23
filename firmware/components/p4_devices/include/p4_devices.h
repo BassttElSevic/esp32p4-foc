@@ -30,6 +30,8 @@ typedef struct {
 
 // 单个控制任务持有设备。初始化后两路 EN 均为低，面板由调用方按需初始化。
 esp_err_t p4_devices_init(void);
+// 架空轮组测试可单独初始化双轮，不读写 IMU。只用 p4_wheel_read 分别采样。
+esp_err_t p4_devices_init_wheels(void);
 esp_err_t p4_devices_deinit(void);
 void p4_devices_stop(void);
 

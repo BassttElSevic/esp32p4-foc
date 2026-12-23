@@ -3,6 +3,12 @@
 
 static p4_imu_t imu;
 
+esp_err_t p4_devices_init_wheels(void)
+{
+    i2c_master_bus_handle_t bus;
+    return p4_wheels_init(&bus);
+}
+
 esp_err_t p4_devices_init(void)
 {
     if (imu.dev) return ESP_ERR_INVALID_STATE;

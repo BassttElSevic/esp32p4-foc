@@ -21,6 +21,14 @@ static void test_board(void)
     assert(p4_devices_init()==ESP_ERR_INVALID_RESPONSE); // wrong WHO_AM_I
     assert_off();
     assert(!buses[0].devices && !buses[1].devices && !tick);
+    OK(p4_devices_init_wheels());
+    assert(buses[0].devices==1 && buses[1].devices==1 && !devices[2].bus);
+    angle(0,0); angle(1,4095);
+    OK(p4_wheel_read(P4_M1,&s.wheel[0]));
+    OK(p4_wheel_read(P4_M2,&s.wheel[1]));
+    assert(p4_devices_read_imu(&s.imu)==ESP_ERR_INVALID_STATE);
+    assert_off();
+    OK(p4_devices_deinit());
     devices[2].regs[0x75]=0x68;
     mv[5]=100;
     assert(p4_devices_init()!=ESP_OK);
