@@ -38,16 +38,26 @@ def boot(port, image, mac):
 def capture(args, command):
     path = args.image.parent.parent / time.strftime(args.mode+"-%Y%m%d-%H%M%S.log")
     print(path, flush=True)
+    stop = path.with_suffix(".stop")
+    if args.mode == "hold":
+        print("Create this file to stop:", stop, flush=True)
     with path.open("xb") as log, boot(args.port, args.image, args.mac) as uart:
-        sent = off = False
+        sent = off = stopping = False
         deadline = time.monotonic()+8
         due = 0
         buf = bytearray()
         try:
             while time.monotonic() < deadline:
                 now = time.monotonic()
-                if sent and not off and now >= due:
-                    uart.write(b".")
+                if not off and not stopping and now >= due:
+                    if args.mode == "hold" and stop.exists():
+                        if not sent:
+                            raise SystemExit("Cancelled before start")
+                        stopping = True
+                        uart.write(b"!")
+                        deadline = now+2
+                    elif sent:
+                        uart.write(b".")
                     due = now+0.04
                 buf.extend(uart.read(uart.in_waiting or 1))
                 while b"\n" in buf:
@@ -61,9 +71,15 @@ def capture(args, command):
                     print(line,flush=True)
                     log.flush()
                     if line == "BALANCE READY EN=0,0" and not sent:
+                        if stop.exists():
+                            raise SystemExit("Cancelled before start")
                         uart.write((command+"\n").encode("ascii"))
                         sent = True
                         deadline = now+(156 if args.mode=="axis" else 14)
+                    elif args.mode=="hold" and sent and not off and not stopping and line.startswith("LIVE "):
+                        if not line.endswith(" EN=1,1"):
+                            raise RuntimeError("gate readback failed")
+                        deadline = now+2
                     elif line.startswith("OFF ") and " EN=0,0 " in line:
                         off = True
                         deadline = now+24
@@ -186,7 +202,7 @@ def mounting(path):
     return axis+up
 
 
-def stand_command(alignment, pose):
+def stand_command(alignment, pose, *, hold=False):
     values = align(alignment)+mounting(pose)
     match = re.search(r"^STATIC .* bias=([^ ]+)",pose.read_text(),re.M)
     if not match:
@@ -194,7 +210,7 @@ def stand_command(alignment, pose):
     bias = list(map(float,match[1].split(",")))
     if len(bias)!=3 or not hypot(*bias)<0.08:
         raise ValueError("invalid gyro bias")
-    return "STAND "+" ".join(f"{v:.7f}" for v in values+bias)
+    return ("HOLD " if hold else "STAND ")+" ".join(f"{v:.7f}" for v in values+bias)
 
 
 def main():
@@ -202,16 +218,18 @@ def main():
     ap.add_argument("port")
     ap.add_argument("image",type=Path)
     ap.add_argument("--mac",required=True)
-    ap.add_argument("--mode",choices=["check","align","axis","stand"],default="check")
+    ap.add_argument("--mode",choices=["check","align","axis","stand","hold"],default="check")
     ap.add_argument("--alignment",type=Path)
     ap.add_argument("--mounting",type=Path)
     args = ap.parse_args()
     command = args.mode.upper()
-    if args.mode=="stand":
+    if args.mode in ("stand","hold"):
         if not (args.alignment and args.mounting):
-            ap.error("stand needs --alignment and --mounting logs")
-        command = stand_command(args.alignment,args.mounting)
+            ap.error("balance needs --alignment and --mounting logs")
+        command = stand_command(args.alignment,args.mounting,hold=args.mode=="hold")
     log = capture(args,command)
+    if args.mode=="hold":
+        return  # capture requires OFF and both EN low before returning
     expected = {"check":"checked", "align":"timer", "axis":"passive", "stand":"timer"}
     if f"OFF {expected[args.mode]} EN=0,0 " not in log.read_text(errors="replace"):
         raise SystemExit("Attempt stopped early. See OFF reason above.")

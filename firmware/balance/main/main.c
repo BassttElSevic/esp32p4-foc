@@ -177,8 +177,22 @@ static const char *wait_upright(mounting_t *m, float a[3])
     return "upright";
 }
 
-static const char *powered(const mounting_t *m, const float up[3])
+// One short FIFO write twice per second. Never wait for a serial reader
+// or accumulate a trace in RAM while balancing indefinitely.
+static bool report_live(const balance_t *b, int64_t us)
 {
+    char line[120];
+    int n=snprintf(line,sizeof(line),
+        "LIVE ms=%lld tilt_mdeg=%d travel_mrad=%d,%d peak_mA=%d,%d EN=%d,%d\n",
+        (long long)(us/1000),(int)(b->pitch*360000/tau),
+        (int)(1000*b->travel[0]),(int)(1000*b->travel[1]),
+        (int)peak[0],(int)peak[1],gpio_get_level(EN1),gpio_get_level(EN2));
+    return n>0 && n<(int)sizeof(line) && uart_tx_chars(UART_NUM_0,line,n)==n;
+}
+
+static const char *powered(const mounting_t *m, const float up[3], bool hold)
+{
+    if (hold && !m) return "params";
     balance_t b={0};
     if (m && !balance_init(&b,m,up)) return "upright";
     float dt;
@@ -192,32 +206,41 @@ static const char *powered(const mounting_t *m, const float up[3])
     if (p4_wheel_enable(P4_M1)!=ESP_OK || p4_wheel_enable(P4_M2)!=ESP_OK) return "enable";
     if (!gates(1) || !link_ok()) return "abort";
     int64_t start=esp_timer_get_time();
+    int64_t next_report=500000;
     light(m ? (p4_rgb_t){0,18,0} : (p4_rgb_t){18,7,0});
     // Both neutral PWM frames cost two scheduler ticks each.
     tick+=pdMS_TO_TICKS(4);
     for (;;) {
         err=sample(1,&dt);
         if (err) return err;
-        int us=(int)(last-start);
-        if (us >= (m ? STAND_US : ALIGN_US)) return "timer";
-        float t=us*1e-6f;
-        float phase=t<0.6f ? 0 : t<2.0f ? tau*(t-0.6f)/1.4f :
-                    t<2.2f ? tau : t<3.6f ? tau*(3.6f-t)/1.4f : 0;
+        int64_t us=last-start;
+        if (!hold && us >= (m ? STAND_US : ALIGN_US)) return "timer";
+        float phase=0, d=0;
         if (m) {
             err=balance_step(&b,dt,frame.imu.accel_m_s2,frame.imu.gyro_rad_s,
                              frame.wheel[0].speed_rad_s,frame.wheel[1].speed_rad_s);
-            if (err) { record(us,&b,0); return err; }
+            if (err) {
+                if (!hold) record((int)us,&b,0);
+                return err;
+            }
         } else {
+            float t=us*1e-6f;
+            phase=t<0.6f ? 0 : t<2.0f ? tau*(t-0.6f)/1.4f :
+                  t<2.2f ? tau : t<3.6f ? tau*(3.6f-t)/1.4f : 0;
+            d=0.075f*fminf(t/0.18f,1);
             if (dot(frame.imu.gyro_rad_s,frame.imu.gyro_rad_s)>0.25f) return "fixture";
             for (int i=0;i<2;++i)
                 if (fabsf(frame.wheel[i].speed_rad_s)>23) return "align_speed";
         }
         for (int i=0;i<2;++i) {
             float angle=m ? electrical(i,frame.wheel[i].angle_rad,m->zero[i]) : phase;
-            float d=m ? 0 : 0.075f*fminf(t/0.18f,1);
             if (p4_wheel_set_dq(i,angle,d,m ? b.q[i] : 0)!=ESP_OK) return "pwm";
         }
-        record(us,m ? &b : NULL,phase);
+        if (!hold) record((int)us,m ? &b : NULL,phase);
+        else if (us>=next_report) {
+            if (!report_live(&b,us)) return "telemetry";
+            next_report+=500000;
+        }
     }
 }
 
@@ -247,10 +270,11 @@ static const char *session(char *cmd)
 {
     mounting_t m;
     float bias[3];
-    bool stand=!strncmp(cmd,"STAND ",6);
+    bool hold=!strncmp(cmd,"HOLD ",5);
+    bool stand=hold || !strncmp(cmd,"STAND ",6);
     if (stand) {
         char tail;
-        if (sscanf(cmd+6,"%f %f %f %f %f %f %f %f %f %f %f%c",&m.zero[0],&m.zero[1],
+        if (sscanf(cmd+(hold ? 5 : 6),"%f %f %f %f %f %f %f %f %f %f %f%c",&m.zero[0],&m.zero[1],
                    &m.axis[0],&m.axis[1],&m.axis[2],&m.up[0],&m.up[1],&m.up[2],
                    &bias[0],&bias[1],&bias[2],&tail)!=11)
             return "params";
@@ -262,7 +286,7 @@ static const char *session(char *cmd)
     if (err) return err;
     if (!strcmp(cmd,"CHECK")) return "checked";
     if (!strcmp(cmd,"AXIS")) return passive();
-    return powered(stand ? &m : NULL,up);
+    return powered(stand ? &m : NULL,up,hold);
 }
 
 void app_main(void)
