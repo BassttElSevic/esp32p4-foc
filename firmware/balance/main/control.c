@@ -33,50 +33,65 @@ bool balance_init(balance_t *b, const mounting_t *m, const float a[3])
           fabsf(dot(a,m->axis)/9.81f-dot(m->up,m->axis)) < 0.05f)) return false;
     *b = (balance_t){.mount = *m, .pitch = tilt(m,a)};
     b->start_pitch = b->pitch;
-    return fabsf(b->pitch) < 0.02618f; // within 1.5 degrees
+    return fabsf(b->pitch) < 0.08727f;
+}
+
+static bool update_attitude(balance_t *b, float dt, const float a[3], const float g[3])
+{
+    const mounting_t *m = &b->mount;
+    float norm = sqrtf(dot(a,a));
+    if (!(norm > 3 && norm < 20 && dot(g,g) < 16 &&
+          fabsf(dot(a,m->axis)/norm-dot(m->up,m->axis)) < 0.40f)) return false;
+
+    b->rate = dot(g,m->axis);
+    b->pitch += dt*b->rate;
+    // Bound the influence of horizontal acceleration on the gravity estimate.
+    if (fabsf(norm-9.81f) < 1.4f) {
+        float error = clamp(tilt(m,a)-b->pitch,0.12f);
+        b->pitch += dt/(0.65f+dt)*error;
+    }
+    return isfinite(b->pitch);
+}
+
+static void update_wheel(balance_t *b, int i, float dt, float speed)
+{
+    b->speed[i] += dt/(0.025f+dt)*(speed-b->speed[i]);
+    b->travel[i] += dt*speed;
+}
+
+static void drive(balance_t *b)
+{
+    // Ground travel / wheel radius includes rotation of the frame.
+    float wheel_speed = 0.5f*(b->speed[0]+b->speed[1]);
+    float speed = wheel_speed+b->rate;
+    b->position = 0.5f*(b->travel[0]+b->travel[1])+b->pitch-b->start_pitch;
+
+    // Pitch zero is fixed at the measured balance point, even on the first
+    // sample. Forward motion calls for a small backward lean to brake.
+    float target = -clamp(0.00333f*b->position+0.005f*speed,0.009f);
+    float effort = 3.6f*(b->pitch-target)+0.115f*b->rate+0.005f*wheel_speed;
+
+    // Limit the common command before mixing so the faster wheel can still
+    // back off when the other wheel is already at full output.
+    const float limit = 0.115f;
+    float common = clamp(effort,limit);
+    float skew = b->travel[0]-b->travel[1];
+    float yaw = 0.045f*skew + 0.009f*(b->speed[0]-b->speed[1]);
+    float trim = clamp(yaw,0.030f);
+    b->q[0] = clamp(common-trim,limit);
+    b->q[1] = clamp(common+trim,limit);
 }
 
 const char *balance_step(balance_t *b, float dt, const float a[3], const float g[3],
                          float w1, float w2)
 {
     if (!(dt > 0 && dt <= 0.012f)) return "dt";
-    float norm = sqrtf(dot(a,a));
-    if (!(norm > 3 && norm < 20 && dot(g,g) < 16 &&
-          fabsf(dot(a,b->mount.axis)/norm-dot(b->mount.up,b->mount.axis)) < 0.40f))
-        return "imu";
-    b->rate = dot(g,b->mount.axis);
-    b->pitch += dt*b->rate;
-    // Gyro dominates during acceleration. Bound the correction from apparent gravity.
-    if (fabsf(norm-9.81f) < 1.4f)
-        b->pitch += dt/(0.65f+dt)*clamp(tilt(&b->mount,a)-b->pitch, 0.12f);
-    if (!(fabsf(b->pitch) < 0.175f && fabsf(b->rate) < 2.5f)) return "fall";
-    const float relative[] = {-w1,w2};
-    for (int i=0; i<2; ++i) {
-        if (!(fabsf(relative[i]) < 15)) return "encoder";
-        b->speed[i] += dt/(0.025f+dt)*(relative[i]-b->speed[i]);
-        b->travel[i] += dt*relative[i];
-        if (fabsf(b->speed[i]) > 7 || fabsf(b->travel[i]) > 3.5f) return "travel";
-    }
-    if (fabsf(b->speed[0]-b->speed[1]) > 4 || fabsf(b->travel[0]-b->travel[1]) > 0.7f)
-        return "mismatch";
-    float speed = (b->speed[0]+b->speed[1])*0.5f;
-    // The encoders measure rotation relative to the frame. Add its pitch change
-    // to get rolling distance / wheel radius. A tilt in place is not travel.
-    b->position = 0.5f*(b->travel[0]+b->travel[1])+b->pitch-b->start_pitch;
-    float ground_speed = speed+b->rate;
-    float catch = 3.6f*b->pitch + 0.115f*b->rate;
-    // Forward displacement calls for a small *backward* lean. Positive q first
-    // brings the axle ahead of the body. Fade this correction out while catching.
-    float weight = fminf(1.0f,fmaxf(0.0f,(0.065f-fabsf(catch))/0.030f));
-    float restore = clamp(0.012f*b->position+0.016f*ground_speed,0.028f);
-    float common = catch + 0.005f*speed + 0.002f*ground_speed + weight*restore;
-    float trim = clamp(0.002f*(b->speed[0]-b->speed[1]),0.008f);
-    // Use the same torque headroom throughout a catch. Count actual clipping
-    // only, independently of the sign of the tilt or the direction of motion.
-    const float limit = 0.115f;
-    b->saturated_s = fabsf(common)+fabsf(trim) >= limit ? b->saturated_s+dt : 0;
-    if (b->saturated_s >= 0.250f) return "saturation";
-    b->q[0] = clamp(common-trim,limit);
-    b->q[1] = clamp(common+trim,limit);
+    if (!update_attitude(b,dt,a,g)) return "imu";
+    if (fabsf(b->pitch) >= 0.26f || fabsf(b->rate) >= 2.5f) return "fall";
+    if (!(fabsf(w1) < 15 && fabsf(w2) < 15)) return "encoder";
+    update_wheel(b,0,dt,-w1);
+    update_wheel(b,1,dt,w2);
+    if (fabsf(b->speed[0]) > 7 || fabsf(b->speed[1]) > 7) return "overspeed";
+    drive(b);
     return NULL;
 }

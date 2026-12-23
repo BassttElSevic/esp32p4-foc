@@ -10,6 +10,21 @@ import balance
 
 
 class Calibration(unittest.TestCase):
+    def test_board_reference(self):
+        # During the steady 20–61 s interval, the original filter reported
+        # a median of -145.5 mdeg relative to its then-current TRIM.
+        command = balance.stand_command("e8:f6:0a:e8:1c:31",hold=True)
+        self.assertTrue(command.startswith("HOLD "))
+        values = list(map(float,command.split()[1:]))
+        self.assertEqual(len(values),11)
+        axis, up = values[2:5], values[5:8]
+        old = balance.unit([0.9994,-0.0115,-0.0319])
+        pitch = math.atan2(balance.dot(axis,balance.cross(up,old)),
+                           balance.dot(up,old)-balance.dot(axis,old)*balance.dot(axis,up))
+        self.assertAlmostEqual(math.degrees(pitch),-0.1455,places=4)
+        with self.assertRaises(ValueError):
+            balance.stand_command("00:00:00:00:00:00")
+
     def log(self, directory, reason, samples):
         file = Path(directory) / "bench.log"
         with file.open("w", encoding="ascii") as stream:

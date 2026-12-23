@@ -1,11 +1,14 @@
 """Run one P4 bench session from RAM with ESP-IDF's esptool 4.x."""
 import argparse
+import json
 from pathlib import Path
 import time
 from types import SimpleNamespace
 from math import atan2, degrees, hypot, isfinite, radians, tau
 import cmath
 import re
+
+CALIBRATION = Path(__file__).resolve().parents[1] / "firmware/balance/calibration.json"
 
 
 def boot(port, image, mac):
@@ -202,15 +205,29 @@ def mounting(path):
     return axis+up
 
 
-def stand_command(alignment, pose, *, hold=False):
-    values = align(alignment)+mounting(pose)
-    match = re.search(r"^STATIC .* bias=([^ ]+)",pose.read_text(),re.M)
-    if not match:
-        raise ValueError("missing gyro calibration")
-    bias = list(map(float,match[1].split(",")))
-    if len(bias)!=3 or not hypot(*bias)<0.08:
-        raise ValueError("invalid gyro bias")
-    return ("HOLD " if hold else "STAND ")+" ".join(f"{v:.7f}" for v in values+bias)
+def stand_command(mac, alignment=None, pose=None, *, hold=False, profile=CALIBRATION):
+    cal = json.loads(profile.read_text(encoding="utf-8"))
+    if cal["mac"].lower() != mac.lower():
+        raise ValueError("the balance calibration belongs to another board")
+    zero, axis = cal["electrical_offset_rad"], cal["pitch_axis"]
+    up, bias = cal["upright"], cal["gyro_bias_rad_s"]
+    if alignment:
+        zero = align(alignment)
+    if pose:
+        # A new passive tilt measures the axle and gyro, not equilibrium.
+        axis = mounting(pose)[:3]
+        match = re.search(r"^STATIC .* bias=([^ ]+)",pose.read_text(),re.M)
+        if not match:
+            raise ValueError("missing gyro calibration")
+        bias = list(map(float,match[1].split(",")))
+    values = zero+axis+up+bias
+    if ([len(v) for v in (zero,axis,up,bias)] != [2,3,3,3] or not all(map(isfinite,values))
+            or hypot(*bias)>=0.08 or max(map(abs,zero))>3.142
+            or abs(dot(up,up)-1)>=0.01 or abs(dot(axis,axis)-1)>=0.01
+            or abs(dot(axis,up))>=0.15):
+        raise ValueError("invalid balance calibration")
+    print(f"Fixed upright atan2(az,ax)={degrees(atan2(up[2],up[0])):.3f} deg")
+    return ("HOLD " if hold else "STAND ")+" ".join(f"{v:.7f}" for v in values)
 
 
 def main():
@@ -221,12 +238,12 @@ def main():
     ap.add_argument("--mode",choices=["check","align","axis","stand","hold"],default="check")
     ap.add_argument("--alignment",type=Path)
     ap.add_argument("--mounting",type=Path)
+    ap.add_argument("--calibration",type=Path,default=CALIBRATION)
     args = ap.parse_args()
     command = args.mode.upper()
     if args.mode in ("stand","hold"):
-        if not (args.alignment and args.mounting):
-            ap.error("balance needs --alignment and --mounting logs")
-        command = stand_command(args.alignment,args.mounting,hold=args.mode=="hold")
+        command = stand_command(args.mac,args.alignment,args.mounting,
+                                hold=args.mode=="hold",profile=args.calibration)
     log = capture(args,command)
     if args.mode=="hold":
         return  # capture requires OFF and both EN low before returning

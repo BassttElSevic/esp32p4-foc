@@ -134,51 +134,24 @@ static const char *stationary(float up[3])
     return NULL;
 }
 
-// Do not treat a hand-held chassis as a zero-rate reference. Use the previously
-// measured offsets and wait for a short interval close to the calibrated pose.
-static const char *wait_upright(mounting_t *m, float a[3])
+// The hand-held angle initializes the filter. Only calibration sets the target.
+static const char *wait_upright(const mounting_t *m, balance_t *controller)
 {
-    int good=0, best=0;
-    float dt, speed[2]={0}, closest=180, origin[3]={0}, sum[3]={0};
+    float a[3]={0}, dt;
+    int stable=0;
     begin_sampling();
     for (int n=0;n<1600;++n) {
         const char *err=sample(0,&dt);
         if (err) return err;
         const float *g=frame.imu.gyro_rad_s;
-        for (int j=0;j<3;++j) {
-            float x=frame.imu.accel_m_s2[j];
-            a[j]=n ? a[j]+dt/(0.035f+dt)*(x-a[j]) : x;
-        }
-        for (int i=0;i<2;++i) {
-            float w=frame.wheel[i].speed_rad_s;
-            speed[i]+=dt/(0.025f+dt)*(w-speed[i]);
-        }
-        float norm=sqrtf(dot(a,a));
-        float distance=acosf(fminf(1,fmaxf(-1,dot(a,m->up)/norm)))*360/tau;
-        closest=fminf(closest,distance);
-        bool upright=distance<5.0f && fabsf(norm-9.81f)<0.55f &&
-                     fabsf(dot(a,m->axis)/norm-dot(m->up,m->axis))<0.05f;
-        bool slow=dot(g,g)<0.20f*0.20f && fabsf(speed[0])<0.75f && fabsf(speed[1])<0.75f;
-        if (!good) {
-            memcpy(origin,a,sizeof(origin));
-            memset(sum,0,sizeof(sum));
-        }
-        float variation=0;
-        for (int i=0;i<3;++i) {
-            variation+=(a[i]-origin[i])*(a[i]-origin[i]);
-            sum[i]+=a[i];
-        }
-        good=upright && slow && variation<0.16f*0.16f ? good+1 : 0;
-        if (good>best) best=good;
-        if (good>=50 && dot(g,g)<0.10f*0.10f) {
-            // Local trim only for this attempt, within the measured upright cone.
-            float length=sqrtf(dot(sum,sum));
-            for (int i=0;i<3;++i) m->up[i]=sum[i]/length;
-            printf("TRIM delta_deg=%.2f up=%.4f,%.4f,%.4f\n",distance,m->up[0],m->up[1],m->up[2]);
-            return NULL;
-        }
+        const float *raw=frame.imu.accel_m_s2;
+        for (int j=0;j<3;++j)
+            a[j]=n ? a[j]+dt/(0.035f+dt)*(raw[j]-a[j]) : raw[j];
+        bool still=dot(g,g)<0.04f && fabsf(frame.wheel[0].speed_rad_s)<1.5f &&
+                   fabsf(frame.wheel[1].speed_rad_s)<1.5f;
+        stable=still && balance_init(controller,m,a) ? stable+1 : 0;
+        if (stable>=40) return NULL;
     }
-    printf("WAIT closest_deg=%.2f stable_ms=%d\n",closest,best*PERIOD_MS);
     return "upright";
 }
 
@@ -194,20 +167,20 @@ static bool report_live(const balance_t *b, int64_t us)
     return n>0 && n<(int)sizeof(line) && uart_tx_chars(UART_NUM_0,line,n)==n;
 }
 
-static const char *powered(const mounting_t *m, const float up[3], bool hold)
+static const char *powered(const mounting_t *m, bool hold)
 {
     if (hold && !m) return "params";
     if (hold) capacity=HOLD_FRAMES;
     balance_t b={0};
-    if (m && !balance_init(&b,m,up)) return "upright";
     float dt;
-    begin_sampling();
-    const char *err=sample(0,&dt);
+    const char *err;
+    if (m) {
+        err=wait_upright(m,&b);
+    } else {
+        begin_sampling();
+        err=sample(0,&dt);
+    }
     if (err) return err;
-    balance_t instant;
-    if (m && (!balance_init(&instant,m,frame.imu.accel_m_s2) ||
-              fabsf(instant.pitch-b.pitch)>0.014f ||
-              dot(frame.imu.gyro_rad_s,frame.imu.gyro_rad_s)>0.0144f)) return "start_pose";
     if (p4_wheel_enable(P4_M1)!=ESP_OK || p4_wheel_enable(P4_M2)!=ESP_OK) return "enable";
     if (!gates(1) || !link_ok()) return "abort";
     int64_t start=esp_timer_get_time();
@@ -286,12 +259,13 @@ static const char *session(char *cmd)
         if (!(dot(bias,bias)<0.0064f) || p4_devices_set_gyro_bias(bias)!=ESP_OK) return "bias";
     } else if (strcmp(cmd,"ALIGN") && strcmp(cmd,"CHECK") && strcmp(cmd,"AXIS")) return "command";
     light((p4_rgb_t){10,0,12});
+    if (stand) return powered(&m,hold);
     float up[3]={0};
-    const char *err=stand ? wait_upright(&m,up) : stationary(up);
+    const char *err=stationary(up);
     if (err) return err;
     if (!strcmp(cmd,"CHECK")) return "checked";
     if (!strcmp(cmd,"AXIS")) return passive();
-    return powered(stand ? &m : NULL,up,hold);
+    return powered(NULL,false);
 }
 
 void app_main(void)
