@@ -37,7 +37,12 @@ void p4_devices_stop(void);
 
 // 顺序采样，只有全部成功才更新 out。单独读取适用于轮和 IMU 分频运行。
 esp_err_t p4_devices_read(p4_sample_t *out);
+// 已初始化时返回 WHO_AM_I (0x68 / 0x70)，否则返回 0。
+uint8_t p4_devices_imu_id(void);
 esp_err_t p4_devices_read_imu(p4_imu_sample_t *out);
+// 所有 IMU 读取均消费 DATA_RDY。无更新时返回 ESP_ERR_NOT_FOUND，保持 out 不变，
+// 不自动停机。调用者应跳过本帧，超过采样时限须主动停机。其他错误会禁能双轮。
+esp_err_t p4_devices_read_imu_fresh(p4_imu_sample_t *out);
 esp_err_t p4_devices_set_gyro_bias(const float bias_rad_s[3]);
 esp_err_t p4_wheel_read(p4_wheel_id_t id, p4_wheel_sample_t *out);
 

@@ -84,6 +84,7 @@ typedef chip_t *i2c_master_dev_handle_t;
 static bus_t buses[2];
 static chip_t devices[3]; // M1, M2, IMU
 static chip_t *missing;
+static int bad_imu_reg = -1;
 static int i2c_new_master_bus(const i2c_master_bus_config_t *cfg, bus_t **b) {
     int i=cfg->i2c_port;
     assert(i==0 || i==1);
@@ -113,6 +114,14 @@ static int i2c_master_transmit_receive(chip_t *d,const uint8_t *reg,size_t nr,ui
     assert(nr==1 && ms>0 && *reg+n<=sizeof(d->regs));
     if (d==missing) return ESP_ERR_TIMEOUT;
     memcpy(buf,d->regs+*reg,n);
+    if (d==&devices[2]) {
+        if (*reg==0x3a) {
+            assert(n==15); // INT_STATUS + coherent sample
+            d->regs[0x3a]=0;
+        }
+        if (bad_imu_reg>=*reg && (size_t)(bad_imu_reg-*reg)<n)
+            buf[bad_imu_reg-*reg]^=1;
+    }
     return ESP_OK;
 }
 

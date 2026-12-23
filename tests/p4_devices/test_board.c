@@ -18,6 +18,8 @@ static void test_board(void)
 {
     p4_sample_t s={0};
     assert(p4_devices_read(&s)==ESP_ERR_INVALID_STATE);
+    assert(!p4_devices_imu_id());
+    assert(p4_devices_read_imu_fresh(&s.imu)==ESP_ERR_INVALID_STATE);
     assert(p4_devices_init()==ESP_ERR_INVALID_RESPONSE); // wrong WHO_AM_I
     assert_off();
     assert(!buses[0].devices && !buses[1].devices && !tick);
@@ -30,6 +32,7 @@ static void test_board(void)
     assert_off();
     OK(p4_devices_deinit());
     devices[2].regs[0x75]=0x68;
+    devices[2].regs[0x1d]=0xa5; // The 6050 does not have ACCEL_CONFIG2.
     mv[5]=100;
     assert(p4_devices_init()!=ESP_OK);
     assert_off();
@@ -41,7 +44,9 @@ static void test_board(void)
     assert_off();
     assert(p4_wheel_enable(P4_M1)==ESP_ERR_INVALID_STATE);
     assert(p4_wheel_read(P4_WHEEL_COUNT,&s.wheel[0])==ESP_ERR_INVALID_ARG);
-    assert(!memcmp(devices[2].regs+0x19,(uint8_t[]){4,3,8,8},4));
+    assert(p4_devices_imu_id()==0x68);
+    assert(!memcmp(devices[2].regs+0x19,(uint8_t[]){0,3,8,8,0xa5},5));
+    assert(devices[2].regs[0x38]==1);
     const uint8_t frame[] = {0x20,0,0xe0,0,0,0,1,0x54,0,131,0xff,125,0,0};
     memcpy(devices[2].regs+0x3b, frame, sizeof(frame));
     OK(p4_devices_set_gyro_bias((float[]){0,0,0.25f}));
@@ -126,6 +131,54 @@ static void test_board(void)
     OK(p4_devices_deinit());
 }
 
+static void test_mpu6500(void)
+{
+    uint8_t *reg=devices[2].regs;
+    reg[0x75]=0x70;
+    for (int i=0;i<2;i++) {
+        bad_imu_reg=i ? 0x1d : 0x38;
+        assert(p4_devices_init()==ESP_ERR_INVALID_RESPONSE);
+        assert_off();
+        assert(!p4_devices_imu_id() && !buses[0].devices && !buses[1].devices && !tick);
+    }
+    bad_imu_reg=-1;
+    OK(p4_devices_init());
+    assert(p4_devices_imu_id()==0x70);
+    assert(!memcmp(reg+0x19,(uint8_t[]){0,3,8,8,3},5) && reg[0x38]==1);
+    const uint8_t frame[]={0x20,0,0,0,0,0,0xf9,0x70,0xff,125,0,0,0,0};
+    memcpy(reg+0x3b,frame,sizeof(frame));
+    p4_imu_sample_t sample;
+    reg[0x3a]=1;
+    OK(p4_devices_read_imu_fresh(&sample));
+    assert(fabsf(sample.temperature_c-(21.0f-1680.0f/333.87f))<1e-4f);
+    assert(fabsf(sample.accel_m_s2[0]-9.80665f)<1e-5f);
+    assert(fabsf(sample.gyro_rad_s[0]+0.0349066f)<1e-5f);
+    p4_wheel_sample_t wheel;
+    for (int i=0;i<2;i++) {
+        angle(i,100);
+        OK(p4_wheel_read(i,&wheel));
+        OK(p4_wheel_enable(i));
+    }
+    int64_t first=sample.timestamp_us;
+    clock_us+=5000;
+    reg[0x3b]=0;
+    assert(p4_devices_read_imu_fresh(&sample)==ESP_ERR_NOT_FOUND);
+    assert(sample.timestamp_us==first && sample.accel_m_s2[0]>9.8f);
+    assert(gpio[28] && gpio[33]);
+    reg[0x3a]=1;
+    OK(p4_devices_read_imu(&sample));
+    assert(sample.timestamp_us==clock_us && sample.accel_m_s2[0]==0);
+    assert(p4_devices_read_imu_fresh(&sample)==ESP_ERR_NOT_FOUND);
+    reg[0x3a]=1;
+    OK(p4_devices_read_imu_fresh(&sample));
+    missing=&devices[2];
+    assert(p4_devices_read_imu_fresh(&sample)==ESP_ERR_TIMEOUT);
+    assert_off();
+    missing=NULL;
+    OK(p4_devices_deinit());
+    assert(!p4_devices_imu_id());
+}
+
 static void test_panel(void)
 {
     gpio[4]=1;
@@ -149,6 +202,7 @@ static void test_panel(void)
 }
 int main(void) {
     test_board();
+    test_mpu6500();
     test_panel();
     puts("p4_devices: wheel, fault, IMU and panel checks passed");
     return 0;
