@@ -71,9 +71,11 @@ const char *balance_step(balance_t *b, float dt, const float a[3], const float g
     float restore = clamp(0.012f*b->position+0.016f*ground_speed,0.028f);
     float common = catch + 0.005f*speed + 0.002f*ground_speed + weight*restore;
     float trim = clamp(0.002f*(b->speed[0]-b->speed[1]),0.008f);
-    const float limit = 0.075f;
+    // Use the same torque headroom throughout a catch. Count actual clipping
+    // only, independently of the sign of the tilt or the direction of motion.
+    const float limit = 0.115f;
     b->saturated_s = fabsf(common)+fabsf(trim) >= limit ? b->saturated_s+dt : 0;
-    if (b->saturated_s >= 0.095f) return "saturation";
+    if (b->saturated_s >= 0.250f) return "saturation";
     b->q[0] = clamp(common-trim,limit);
     b->q[1] = clamp(common+trim,limit);
     return NULL;

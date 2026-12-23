@@ -83,11 +83,40 @@ static void guards(void)
 
     assert(balance_init(&b,&mount,upright));
     b.pitch = -0.15f;
-    for (int n=0; n<9; ++n) {
+    for (int n=0; n<24; ++n) {
         assert(!balance_step(&b,0.010f,upright,still,0,0));
-        assert(b.q[0] == -0.075f && b.q[1] == -0.075f);
+        assert(b.q[0] == -0.115f && b.q[1] == -0.115f);
     }
     expect(balance_step(&b,0.010f,upright,still,0,0),"saturation");
+}
+
+static void recovery_window(int s)
+{
+    balance_t b;
+    assert(balance_init(&b,&mount,upright));
+    // Resembles the last 100 ms of the measured push: still leaning, but
+    // outward angular rate drops markedly before crossing upright.
+    b.pitch = s*0.015f;
+    for (int n=0; n<22; ++n) {
+        float rate=s*(n<12 ? 0.18f : 0.18f-0.02f*(n-11));
+        const float a[]={9.81f,0,9.81f*b.pitch};
+        assert(!balance_step(&b,0.005f,a,(float[]){0,rate,0},-s,s));
+        assert(fabsf(b.q[0])<=0.115f);
+    }
+    assert(s*b.q[0]>0.075f);
+    // Clipping is continuous across 5 degrees. Commands below the new
+    // limit do not consume any of the saturation budget.
+    assert(balance_init(&b,&mount,upright));
+    for (int n=0; n<24; ++n) {
+        b.pitch=s*(n<12 ? 0.08f : 0.10f);
+        assert(!balance_step(&b,0.01f,upright,still,0,0));
+        assert(s*b.q[0]==0.115f && s*b.q[1]==0.115f);
+    }
+    for (int n=0; n<40; ++n) {
+        b.pitch=s*0.025f;
+        assert(!balance_step(&b,0.01f,upright,still,0,0));
+        assert(s*b.q[0]>0.075f && b.saturated_s==0);
+    }
 }
 
 // Small-angle wheeled pendulum, no slip. These illustrative plant parameters
@@ -130,6 +159,7 @@ int main(void)
     signs();
     guards();
     for (int s=-1; s<=1; s+=2) {
+        recovery_window(s);
         impulse(0.75f,s*0.05f,0);
         impulse(1.5f,s*0.05f,0);
         impulse(0.75f,0,s*0.12f);
