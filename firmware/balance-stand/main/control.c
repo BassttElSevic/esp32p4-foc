@@ -48,7 +48,8 @@ const char *balance_step(balance_t *b, float dt, const float a[3], const float g
     // Gyro dominates during acceleration. Bound the correction from apparent gravity.
     if (fabsf(norm-9.81f) < 1.4f)
         b->pitch += dt/(0.65f+dt)*clamp(tilt(&b->mount,a)-b->pitch, 0.12f);
-    if (!(fabsf(b->pitch) < 0.175f && fabsf(b->rate) < 2.5f)) return "fall";
+    const float fall_pitch_rad = 0.5235987756f; // 30 degrees
+    if (!(fabsf(b->pitch) < fall_pitch_rad && fabsf(b->rate) < 2.5f)) return "fall";
     const float relative[] = {-w1,w2};
     for (int i=0; i<2; ++i) {
         if (!(fabsf(relative[i]) < 15)) return "encoder";
@@ -64,8 +65,6 @@ const char *balance_step(balance_t *b, float dt, const float a[3], const float g
                    0.002f*(speed+b->rate);
     float trim = clamp(0.002f*(b->speed[0]-b->speed[1]),0.008f);
     const float limit = 0.075f;
-    b->saturated_s = fabsf(common)+fabsf(trim) >= limit ? b->saturated_s+dt : 0;
-    if (b->saturated_s >= 0.095f) return "saturation";
     b->q[0] = clamp(common-trim,limit);
     b->q[1] = clamp(common+trim,limit);
     return NULL;

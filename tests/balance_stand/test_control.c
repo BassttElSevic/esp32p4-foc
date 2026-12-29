@@ -68,9 +68,6 @@ static void guards(void)
     expect(balance_step(&b,0.005f,upright,(float[]){NAN,0,0},0,0),"imu");
     expect(balance_step(&b,0.005f,upright,still,-15,0),"encoder");
     expect(balance_step(&b,0.005f,upright,still,0,NAN),"encoder");
-    expect(balance_step(&b,0.005f,upright,(float[]){0,-2.5f,0},0,0),"fall");
-    b.pitch = 0.18f;
-    expect(balance_step(&b,0.005f,upright,still,0,0),"fall");
 
     assert(balance_init(&b,&mount,upright));
     assert(!balance_step(&b,0.005f,upright,still,-2,2));
@@ -80,20 +77,40 @@ static void guards(void)
     expect(balance_step(&b,0.005f,upright,still,0,0),"mismatch");
     b.travel[0] = b.travel[1] = 3.51f;
     expect(balance_step(&b,0.005f,upright,still,0,0),"travel");
+}
 
-    assert(balance_init(&b,&mount,upright));
-    b.pitch = -0.15f;
-    for (int n=0; n<9; ++n) {
-        assert(!balance_step(&b,0.010f,upright,still,0,0));
-        assert(b.q[0] == -0.075f && b.q[1] == -0.075f);
+static void fall_and_clipping(void)
+{
+    const float limit = 3.14159265359f/6.0f; // 30 degrees
+    // Keep gravity correction inactive so the injected pitch stays exact.
+    const float accel[] = {12,0,0};
+    for (int s=-1; s<=1; s+=2) {
+        balance_t b;
+        assert(balance_init(&b,&mount,upright));
+        b.pitch = s*nextafterf(limit,0);
+        for (int n=0; n<100; ++n) {
+            assert(!balance_step(&b,0.005f,accel,still,0,0));
+            assert(b.q[0] == s*0.075f && b.q[1] == s*0.075f);
+        }
+        b.pitch = s*0.01f;
+        assert(!balance_step(&b,0.005f,accel,still,0,0));
+        assert(s*b.q[0] > 0 && s*b.q[0] < 0.075f && b.q[0] == b.q[1]);
+
+        b.pitch = s*limit;
+        expect(balance_step(&b,0.005f,accel,still,0,0),"fall");
+        b.pitch = s*nextafterf(limit,1);
+        expect(balance_step(&b,0.005f,accel,still,0,0),"fall");
+        b.pitch = 0;
+        assert(!balance_step(&b,0.005f,upright,(float[]){0,s*2.49f,0},0,0));
+        expect(balance_step(&b,0.005f,upright,(float[]){0,s*2.5f,0},0,0),"fall");
     }
-    expect(balance_step(&b,0.010f,upright,still,0,0),"saturation");
 }
 
 int main(void)
 {
     signs();
     guards();
+    fall_and_clipping();
     puts("Balance orientation, electrical angle, wheel signs and stop guards passed.");
     return 0;
 }

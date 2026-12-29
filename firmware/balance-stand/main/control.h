@@ -9,7 +9,7 @@ typedef struct {
 
 typedef struct {
     mounting_t mount;
-    float pitch, rate, speed[2], travel[2], q[2], saturated_s;
+    float pitch, rate, speed[2], travel[2], q[2];
 } balance_t;
 
 float electrical(int i, float raw_rad, float zero);

@@ -1,6 +1,6 @@
 # 双轮离线平衡控制｜从上电到停机
 
-**看启动顺序**请从 [main.c 第 181 行](main/main.c#L181) 读起。**看车身倾斜后两轮怎么响应**请直接看 [control.c 第 38–71 行](../balance-stand/main/control.c#L38)，其中第 61–70 行计算双轮输出。
+**看启动顺序**请从 [main.c 第 181 行](main/main.c#L181) 读起。**看车身倾斜后两轮怎么响应**请直接看 [control.c 第 38–71 行](../balance-stand/main/control.c#L38)，其中第 62–69 行计算双轮输出。
 
 [工程配置](main/CMakeLists.txt#L1) 编译本目录的 `main.c` 和 [controller.c](main/controller.c#L2)。后者只有一条包含指令，实际算法与 [串口台架版](../balance-stand/main/main.c#L272) 共用。修改共享算法会同时影响两个工程。离线版使用 [calibration.h](main/calibration.h#L4) 的车辆参数，不需要主机发送 `STAND`、`HOLD` 或心跳。
 
@@ -22,15 +22,15 @@
 | 6　复核起姿 | `balance_init()` 检查安装参数、重力和相对本次零点的初始角度（小于 1.5°）。再读一帧，要求两次倾角差不超过 0.014 rad，陀螺模长不超过 0.12 rad/s。 | [main.c 154–161](main/main.c#L154) · [control.c 28–36](../balance-stand/main/control.c#L28) |
 | 7　绿灯接管 | 依次给 M1、M2 写入中性 PWM 并使能，确认按键释放、双 EN 均为高，亮绿灯。 | [main.c 162–166](main/main.c#L162) · [wheel.c 301–322](../components/p4_devices/wheel.c#L301) |
 | 8　定时采样 | 目标周期 5 ms（200 Hz）。读两轮相电流、角码和速度，再取新 IMU 帧。首拍按 5 ms 处理，后续按 IMU 时间戳差计算 `dt`。检查按键、EN、速度有效性、电流和时序。 | [main.c 67–91](main/main.c#L67) · [wheel.c 222–244](../components/p4_devices/wheel.c#L222) · [wheel_math.c 4–15](../components/p4_devices/wheel_math.c#L4) |
-| 9　估计车身姿态 | 将陀螺投影到俯仰轴得到 `rate`，积分得到 `pitch`。加速度模长接近重力时，用限幅后的重力倾角误差校正，降低积分漂移。 | [main.c 167–172](main/main.c#L167) · [control.c 38–51](../balance-stand/main/control.c#L38) |
-| 10　统一轮速方向 | 用 `{-w1,w2}` 统一两轮正方向，按 25 ms 时间常数滤波，积分原始相对轮速得到轮位移。检查各轮速度、位移及左右差异。 | [control.c 52–61](../balance-stand/main/control.c#L52) |
-| 11　算两轮指令 | 用倾角、俯仰角速度和平均轮速算共同输出 `common`，用轮速差算修正量 `trim`。M1 取减，M2 取加，各自限幅到 ±0.075。 | [control.c 61–71](../balance-stand/main/control.c#L61) |
+| 9　估计车身姿态 | 将陀螺投影到俯仰轴得到 `rate`，积分得到 `pitch`。加速度模长接近重力时，用限幅后的重力倾角误差校正，降低积分漂移。 | [main.c 167–172](main/main.c#L167) · [control.c 38–52](../balance-stand/main/control.c#L38) |
+| 10　统一轮速方向 | 用 `{-w1,w2}` 统一两轮正方向，按 25 ms 时间常数滤波，积分原始相对轮速得到轮位移。检查各轮速度、位移及左右差异。 | [control.c 53–61](../balance-stand/main/control.c#L53) |
+| 11　算两轮指令 | 用倾角、俯仰角速度和平均轮速算共同输出 `common`，用轮速差算修正量 `trim`。M1 取减，M2 取加，各自限幅到 ±0.075。 | [control.c 62–69](../balance-stand/main/control.c#L62) |
 | 12　更新 PWM | M1 电角为 −7 倍机械角加偏置，M2 为 +7 倍加偏置。写入 `d=0`、`q=b.q[i]`，逆变换为三相占空比，更新 20 kHz、10 bit PWM，回到第 8 步。 | [main.c 173–178](main/main.c#L173) · [control.c 15–19](../balance-stand/main/control.c#L15) · [wheel_math.c 17–29](../components/p4_devices/wheel_math.c#L17) · [wheel.c 277–329](../components/p4_devices/wheel.c#L277) |
 | 13　停机 | 按键、超限或故障使 `run()` 返回。主程序先撤双轮使能，再亮红灯，打印 `OFF`、原因、EN、峰值电流和最大采样间隔。没有自动重试，下一次需复位。 | [main.c 193–198](main/main.c#L193) · [wheel.c 45–68](../components/p4_devices/wheel.c#L45) |
 
 ### 读懂第 11 步
 
-以下摘自 [control.c 61–70](../balance-stand/main/control.c#L61)。角度用 rad，角速度用 rad/s，`q` 是无量纲的电压调制比。
+以下摘自 [control.c 62–69](../balance-stand/main/control.c#L62)。角度用 rad，角速度用 rad/s，`q` 是无量纲的电压调制比。
 
 ```c
 float speed = (b->speed[0]+b->speed[1])*0.5f;
@@ -39,19 +39,17 @@ float common = 3.6f*b->pitch + 0.115f*b->rate + 0.005f*speed +
                0.002f*(speed+b->rate);
 float trim = clamp(0.002f*(b->speed[0]-b->speed[1]),0.008f);
 const float limit = 0.075f;
-b->saturated_s = fabsf(common)+fabsf(trim) >= limit ? b->saturated_s+dt : 0;
-if (b->saturated_s >= 0.095f) return "saturation";
 b->q[0] = clamp(common-trim,limit);
 b->q[1] = clamp(common+trim,limit);
 ```
 
-例如，若车身倾角为 +1°，俯仰角速度和两轮速度均为零，两轮都得到约 +0.0628。仅靠倾角项，约 1.19° 就会达到 0.075 的输出上限。实际运行还会叠加角速度和轮速项。因此需要区分 **输出饱和** 与 **车身倾倒**，即使倾角远小于 10° 也可能因持续饱和停机。
+例如，若车身倾角为 +1°，俯仰角速度和两轮速度均为零，两轮都得到约 +0.0628。仅靠倾角项，约 1.19° 就会达到 0.075 的输出上限。持续饱和时控制器继续逐拍计算并限幅，回正后指令可降回限幅范围内。
 
 | 停机信息 | 主要判据 | 代码 |
 |---|---|---|
 | `current`、`timeout` | 禁能时任一相绝对值达到 100 mA，使能时达到 600 mA。采样间隔非正、超过 12 ms，或 IMU 时间戳比 M1 样本晚超过 6 ms。 | [main.c 67–90](main/main.c#L67) |
-| `fall`、`saturation` | 倾角绝对值达到 0.175 rad（约 10°）或俯仰角速度绝对值达到 2.5 rad/s。输出连续触及限幅累计达到 95 ms 也会停机。 | [control.c 51–68](../balance-stand/main/control.c#L51) |
-| `encoder`、`travel`、`mismatch` | 原始轮速绝对值达到 15 rad/s，滤波轮速超过 7 rad/s，单轮位移超过 3.5 rad，轮速差超过 4 rad/s 或位移差超过 0.7 rad。 | [control.c 52–60](../balance-stand/main/control.c#L52) |
+| `fall` | 相对本次直立零点的倾角绝对值达到 30°（π/6 rad），或俯仰角速度绝对值达到 2.5 rad/s。 | [control.c 51–52](../balance-stand/main/control.c#L51) |
+| `encoder`、`travel`、`mismatch` | 原始轮速绝对值达到 15 rad/s，滤波轮速超过 7 rad/s，单轮位移超过 3.5 rad，轮速差超过 4 rad/s 或位移差超过 0.7 rad。 | [control.c 53–61](../balance-stand/main/control.c#L53) |
 | `abort`、`stop`、`gate`、`pwm` | 按键、使能回读或输出异常。底层另按各轮角度采样时间设置 50 ms 截止时间，由周期定时器检查并撤使能。 | [main.c 67–90](main/main.c#L67) · [main.c 162–177](main/main.c#L162) · [wheel.c 59–68](../components/p4_devices/wheel.c#L59) · [wheel.c 283–310](../components/p4_devices/wheel.c#L283) |
 
 ## 与《下一任务》的区别
