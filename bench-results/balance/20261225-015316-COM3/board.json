@@ -1,0 +1,9 @@
+{
+  "port": "COM3",
+  "description": "USB-Enhanced-SERIAL CH343 (COM3)",
+  "hwid": "USB VID:PID=1A86:55D3 SER=REDACTED",
+  "chip": "ESP32-P4",
+  "revision": "ESP32-P4 (revision v3.2)",
+  "mac": "00:00:00:00:00:00",
+  "revision_code": 302
+}

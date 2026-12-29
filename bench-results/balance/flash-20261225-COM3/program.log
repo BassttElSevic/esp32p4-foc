@@ -1,0 +1,80 @@
+Connecting....
+Detecting chip type... ESP32-P4
+00:00:00:00:00:00 ESP32-P4 (revision v3.2)
+Secure boot and flash encryption off
+Using the new stub flasher.
+Uploading stub...
+Running stub...
+Stub running...
+Flash 0x1940c8 32MB
+Full 32 MiB backup verified against board
+0x2000 bench-results\balance\flash-20261225-COM3\build\bootloader\bootloader.bin 23328 0bf9944886f013db788ba468bc578ae9f26c4b8cc0ce5f07dcb005d2ac361818
+0x8000 bench-results\balance\flash-20261225-COM3\build\partition_table\partition-table.bin 3072 7f00b6c042a89b15b0cac534f82ed988caf29278ff5700b0c511eb1b5bb7c820
+0x10000 bench-results\balance\flash-20261225-COM3\build\p4_balance.bin 341232 c97d0ea95dd3813bd914c7163c935d768116957c581ea6382e472d03f2ddd4a6
+Changing baud rate to 460800
+Changed.
+Flash will be erased from 0x00002000 to 0x00007fff...
+Flash will be erased from 0x00008000 to 0x00008fff...
+Flash will be erased from 0x00010000 to 0x00063fff...
+SHA digest in image updated
+Compressed 23328 bytes to 14701...
+Writing at 0x00002000... (100 %)
+Wrote 23328 bytes (14701 compressed) at 0x00002000 in 0.5 seconds (effective 362.6 kbit/s)...
+Hash of data verified.
+Compressed 3072 bytes to 103...
+Writing at 0x00008000... (100 %)
+Wrote 3072 bytes (103 compressed) at 0x00008000 in 0.0 seconds (effective 2008.3 kbit/s)...
+Hash of data verified.
+Compressed 341232 bytes to 177683...
+Writing at 0x00010000... (9 %)
+Writing at 0x0001bebf... (18 %)
+Writing at 0x00022f23... (27 %)
+Writing at 0x00029d62... (36 %)
+Writing at 0x000318e0... (45 %)
+Writing at 0x00039f34... (54 %)
+Writing at 0x00040126... (63 %)
+Writing at 0x00047883... (72 %)
+Writing at 0x0004e912... (81 %)
+Writing at 0x000554a2... (90 %)
+Writing at 0x0005c8ad... (100 %)
+Wrote 341232 bytes (177683 compressed) at 0x00010000 in 4.0 seconds (effective 675.7 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Readback matches bench-results\balance\flash-20261225-COM3\build\bootloader\bootloader.bin
+Readback matches bench-results\balance\flash-20261225-COM3\build\partition_table\partition-table.bin
+Readback matches bench-results\balance\flash-20261225-COM3\build\p4_balance.bin
+Hard resetting via RTS pin...
+ESP-ROM:esp32p4-eco7-20260109
+Build:Jan  9 2026
+rst:0x1 (POWERON),boot:0xf (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:2
+load:0x4ffb60d0,len:0x14d4
+load:0x4ffac2c0,len:0xfd0
+load:0x4ffaefc0,len:0x3628
+entry 0x4ffac2ca
+I (28) boot: ESP-IDF v5.5.6-dirty 2nd stage bootloader
+I (28) boot: compile time Dec 25 2026 02:01:45
+I (29) boot: chip revision: v3.2
+I (30) boot.esp32p4: SPI Speed      : 40MHz
+I (32) boot.esp32p4: SPI Mode       : DIO
+I (36) boot.esp32p4: SPI Flash Size : 32MB
+I (40) boot: Partition Table:
+I (43) boot: ## Label            Usage          Type ST Offset   Length
+I (49) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (55) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (62) boot:  2 factory          factory app      00 00 00010000 00100000
+I (70) esp_image: segment 0: paddr=00010020 vaddr=40040020 size=0dff8h ( 57336) map
+I (89) esp_image: segment 1: paddr=0001e020 vaddr=30100000 size=001d4h (   468) load
+I (90) esp_image: segment 2: paddr=0001e1fc vaddr=301001e0 size=00048h (    72) load
+I (94) esp_image: segment 3: paddr=0001e24c vaddr=4ff20000 size=01dcch (  7628) load
+I (103) esp_image: segment 4: paddr=00020020 vaddr=40000020 size=30a24h (199204) map
+I (148) esp_image: segment 5: paddr=00050a4c vaddr=4ff21dcc size=109e0h ( 68064) load
+I (165) esp_image: segment 6: paddr=00061434 vaddr=4ff32800 size=02070h (  8304) load
+I (169) esp_image: segment 7: paddr=000634ac vaddr=50108080 size=00020h (    32) load
+I (174) boot: Loaded app from partition at offset 0x10000
+BALANCE READY EN=0,0
+STATIC id=70 a=9.5428,-0.1596,0.4538 bias=-0.01817,-0.01026,-0.00364 raw=3572,2281 dt_max=5002
+OFF checked EN=0,0 samples=0 peak_mA=10.3,10.7 dt_max=5002
+DONE
+Flash boot and disabled CHECK passed

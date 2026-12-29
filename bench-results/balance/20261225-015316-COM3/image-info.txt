@@ -1,0 +1,34 @@
+esptool.py v4.14.0
+File size: 297632 (bytes)
+
+ESP32P4 image header
+====================
+Image version: 1
+Entry point: 0x4ff20506
+Segments: 5
+Flash size: 1MB
+Flash freq: 40m
+Flash mode: QIO
+
+ESP32P4 extended image header
+=============================
+WP pin: 0xee (disabled)
+Flash pins drive settings: clk_drv: 0x0, q_drv: 0x0, d_drv: 0x0, cs0_drv: 0x0, hd_drv: 0x0, wp_drv: 0x0
+Chip ID: 18 (ESP32-P4)
+Minimal chip revision: v3.1, (legacy min_rev = 0)
+Maximal chip revision: v3.99
+
+Segments information
+====================
+Segment   Length   Load addr   File offs  Memory types
+-------  -------  ----------  ----------  ------------
+      0  0x001d4  0x30100000  0x00000018
+      1  0x00048  0x301001e0  0x000001f4
+      2  0x48634  0x4ff20000  0x00000244  DRAM, BYTE_ACCESSIBLE, IRAM
+      3  0x001cc  0x4ff81420  0x00048880  DRAM, BYTE_ACCESSIBLE, IRAM
+      4  0x00020  0x50108080  0x00048a54  RTC_IRAM, RTC_DRAM
+
+ESP32P4 image footer
+====================
+Checksum: 0x55 (valid)
+Validation hash: 93c9f10f8af8e2d64ee3136eb426c9504c161068ddfb53ffe598ee9aca71cd19 (valid)

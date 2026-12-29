@@ -1,0 +1,89 @@
+Connecting....
+Detecting chip type... ESP32-P4
+00:00:00:00:00:00 ESP32-P4 (revision v3.2)
+Secure boot and flash encryption off
+Using the new stub flasher.
+Uploading stub...
+Running stub...
+Stub running...
+Flash 0x1940c8 32MB
+Current firmware matches archived balance image and partition table
+Changing baud rate to 460800
+Changed.
+Flash will be erased from 0x00010000 to 0x00054fff...
+Compressed 281872 bytes to 147838...
+Writing at 0x00010000... (10 %)
+Writing at 0x0001b633... (20 %)
+Writing at 0x0002204f... (30 %)
+Writing at 0x00028f75... (40 %)
+Writing at 0x00031480... (50 %)
+Writing at 0x00038383... (60 %)
+Writing at 0x0003e504... (70 %)
+Writing at 0x0004590a... (80 %)
+Writing at 0x0004cb49... (90 %)
+Writing at 0x00054981... (100 %)
+Wrote 281872 bytes (147838 compressed) at 0x00010000 in 3.4 seconds (effective 662.1 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Readback matches 281872 ebf0df8b383df6fb888fee9c3ac9ceb3f9de45769477dad546f53ca33bfec354
+Hard resetting via RTS pin...
+ESP-ROM:esp32p4-eco7-20260109
+
+Build:Jan  9 2026
+
+rst:0x1 (POWERON),boot:0xf (SPI_FAST_FLASH_BOOT)
+
+SPI mode:DIO, clock div:2
+
+load:0x4ffb60d0,len:0x14d4
+
+load:0x4ffac2c0,len:0xfd0
+
+load:0x4ffaefc0,len:0x3628
+
+entry 0x4ffac2ca
+
+I (28) boot: ESP-IDF v5.5.6-dirty 2nd stage bootloader
+
+I (28) boot: compile time Dec 25 2026 02:01:45
+
+I (29) boot: chip revision: v3.2
+
+I (30) boot.esp32p4: SPI Speed      : 40MHz
+
+I (32) boot.esp32p4: SPI Mode       : DIO
+
+I (36) boot.esp32p4: SPI Flash Size : 32MB
+
+I (40) boot: Partition Table:
+
+I (43) boot: ## Label            Usage          Type ST Offset   Length
+
+I (49) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+
+I (55) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+
+I (62) boot:  2 factory          factory app      00 00 00010000 00100000
+
+I (70) esp_image: segment 0: paddr=00010020 vaddr=40030020 size=0c734h ( 50996) map
+
+I (87) esp_image: segment 1: paddr=0001c75c vaddr=30100000 size=001d4h (   468) load
+
+I (89) esp_image: segment 2: paddr=0001c938 vaddr=301001e0 size=00048h (    72) load
+
+I (92) esp_image: segment 3: paddr=0001c988 vaddr=4ff20000 size=03690h ( 13968) load
+
+I (103) esp_image: segment 4: paddr=00020020 vaddr=40000020 size=252a8h (152232) map
+
+I (138) esp_image: segment 5: paddr=000452d0 vaddr=4ff23690 size=0dab4h ( 55988) load
+
+I (152) esp_image: segment 6: paddr=00052d8c vaddr=4ff31180 size=01f38h (  7992) load
+
+I (155) esp_image: segment 7: paddr=00054ccc vaddr=50108080 size=00020h (    32) load
+
+I (160) boot: Loaded app from partition at offset 0x10000
+
+OFFLINE READY EN=0,0
+
+

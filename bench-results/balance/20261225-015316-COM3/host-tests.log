@@ -1,0 +1,22 @@
+tests/p4_devices/test_devices.py exit=0
+p4_devices: wheel, fault, IMU and panel checks passed
+tests/balance/test_control.py exit=0
+Balance orientation, electrical angle, wheel signs and stop guards passed.
+tests/balance/test_calibration.py exit=0
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.046s
+
+OK
+M1 pitch slope=0.998, correlation=1.000
+M2 pitch slope=0.998, correlation=1.000
+Pitch axis [0.0, -1.0, 0.0] up [1.0, 0.0, 0.0] measured range (deg) 0.0 8.021409131831525
+M1 pitch slope=0.998, correlation=1.000
+M2 pitch slope=0.000, correlation=0.000
+M1 pitch slope=0.998, correlation=1.000
+M2 pitch slope=0.998, correlation=1.000
+Pitch axis [0.0, -1.0, 0.0] up [1.0, 0.0, 0.0] measured range (deg) -8.021409131831525 0.0
+M1 pitch slope=0.998, correlation=1.000
+M2 pitch slope=0.000, correlation=0.000
+M1 offset 5.73 deg, sweep difference 0.00 deg
+M2 offset 63.02 deg, sweep difference 0.00 deg

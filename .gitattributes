@@ -1,3 +1,6 @@
 # 实测数据按字节原样保存, 不做换行符转换
 bench-results/*.csv -text -diff
 *.csv -text
+
+# Preserve the original bytes of archived balance measurements
+bench-results/balance/**/*.log -text -diff linguist-generated=true

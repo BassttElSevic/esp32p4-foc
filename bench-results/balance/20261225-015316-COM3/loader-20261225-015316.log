@@ -1,0 +1,17 @@
+check-20261225-015316.log
+Connecting....
+Detecting chip type... ESP32-P4
+ESP32-P4 00:00:00:00:00:00
+Changing baud rate to 460800
+Changed.
+RAM boot...
+Downloading 468 bytes at 30100000... done!
+Downloading 72 bytes at 301001e0... done!
+Downloading 296500 bytes at 4ff20000... done!
+Downloading 460 bytes at 4ff81420... done!
+Downloading 32 bytes at 50108080... done!
+All segments done, executing at 4ff20506
+BALANCE READY EN=0,0
+STATIC id=70 a=3.3032,-0.1264,-9.3845 bias=-0.01926,-0.00342,-0.00378 raw=1199,343 dt_max=5007
+OFF checked EN=0,0 samples=0 peak_mA=6.4,9.2 dt_max=5007
+DONE

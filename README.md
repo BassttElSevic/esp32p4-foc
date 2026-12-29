@@ -1,5 +1,14 @@
 # ESP32-P4 FOC —— 2208 无刷电机驱动与调试工具集
 
+## 双轮平衡车
+
+- [原有双轮台架](firmware/balance/README.md) 使用位置回正和轮间偏差反馈，配套脚本为 [balance.py](tools/balance.py)。
+- [实车直立与离线版移植指南](代码移植与小车调试指南.md) 从新电脑编译、标定开始，使用 [balance-stand](firmware/balance-stand/README.md) 和 [balance_stand.py](tools/balance_stand.py)，再部署[按键启动的离线版](firmware/balance-offline/README.md)。[实车记录](bench-results/balance/stand-20261229-COM3/README.md) · [调参进展](PROGRESS.md)
+
+两套工程共用硬件驱动，请按各自说明选用镜像和脚本。离线版默认禁能，本车标定保存在受 Git 忽略的 `calibration.local.h` 中。
+
+## 单电机与外设实验
+
 基于 **ESP32-P4** 的磁场定向控制（FOC）实现，面向 **灯哥 FOC 2208** 云台电机，
 配套 AS5600 磁编码器、INA199 双电阻相电流采样。仓库里同时包含调试过程中用到的
 各个独立测试程序（LED / WS2812 / EC11 编码器 / USB-Serial-JTAG）。

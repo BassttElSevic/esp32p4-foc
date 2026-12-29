@@ -1,0 +1,40 @@
+Connecting....
+Detecting chip type... ESP32-P4
+MAC matched ESP32-P4 (revision v3.2)
+Using the new stub flasher.
+Uploading stub...
+Running stub...
+Stub running...
+Changing baud rate to 460800
+Changed.
+flash ID 0x1940c8
+Existing p4_balance and partition layout confirmed. Writing offline application only.
+Flash will be erased from 0x00010000 to 0x00054fff...
+Compressed 281872 bytes to 147839...
+Writing at 0x00010000... (10 %)
+Writing at 0x0001b62d... (20 %)
+Writing at 0x0002204e... (30 %)
+Writing at 0x00028f72... (40 %)
+Writing at 0x0003147f... (50 %)
+Writing at 0x00038382... (60 %)
+Writing at 0x0003e504... (70 %)
+Writing at 0x0004590a... (80 %)
+Writing at 0x0004cb46... (90 %)
+Writing at 0x00054973... (100 %)
+Wrote 281872 bytes (147839 compressed) at 0x00010000 in 3.4 seconds (effective 661.6 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Readback verified 281872 cb3d4fe055548682b405004aab4645ef43b4b2de6abb806d980b96a55e7566b2 partition unchanged
+Hard resetting via RTS pin...
+ESP-ROM:esp32p4-eco7-20260109
+Build:Jan  9 2026
+rst:0x1 (POWERON),boot:0xf (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x4ffb60d0,len:0x5cc
+load:0x4ffac2c0,len:0xe48
+load:0x4ffaefc0,len:0x2da4
+entry 0x4ffac2c0
+OFFLINE READY EN=0,0
+
+Offline startup confirmed. No arm command sent.
