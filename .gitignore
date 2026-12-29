@@ -20,3 +20,8 @@ docs/preview/
 # Python
 __pycache__/
 *.pyc
+
+# Local calibration, firmware images and private board backups
+calibration.local.h
+*.bin
+*.elf

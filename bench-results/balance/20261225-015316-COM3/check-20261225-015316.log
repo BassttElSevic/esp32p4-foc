@@ -1,0 +1,4 @@
+BALANCE READY EN=0,0
+STATIC id=70 a=3.3032,-0.1264,-9.3845 bias=-0.01926,-0.00342,-0.00378 raw=1199,343 dt_max=5007
+OFF checked EN=0,0 samples=0 peak_mA=6.4,9.2 dt_max=5007
+DONE
