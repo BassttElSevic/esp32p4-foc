@@ -19,9 +19,9 @@
 | 项目 | 当前结论 | 依据 |
 |---|---|---|
 | 双轮和 IMU 静态自检 | 通过。200 次禁能采样，最大间隔 5.007 ms，M1、M2 峰值相电流分别为 6.4、9.2 mA，结束时两路 EN 均为低。 | [自检条件与结果](bench-results/balance/20261225-015316-COM3/README.md) · [串口记录](bench-results/balance/20261225-015316-COM3/check-20261225-015316.log) |
-| 车身安装方向 | 俯仰轴接近 IMU 的 −Y。台架每次根据扶车姿态执行 `TRIM`。离线版固定使用 `VEHICLE_MOUNT.up`，原车取 12 月 29 日站稳段（15.365–20.000 s）的平均加速度方向。 | [姿态记录](bench-results/balance/stand-20261229-COM3/axis-20261229-144151.log) · [站稳记录](bench-results/balance/stand-20261229-COM3/stand-20261229-144310.log) · [wait_upright()](firmware/balance-offline/main/main.c) |
+| 车身安装方向 | 俯仰轴接近 IMU 的 −Y。台架每次按扶车姿态执行 `TRIM`。原车离线版将 `VEHICLE_MOUNT.up` 固定在原始 Axis 标定下的 +1.302°，不叠加此前的站稳均值偏移。 | [Axis 记录](bench-results/balance/stand-20261229-COM3/axis-20261229-144151.log) · [离线零点与接管流程](firmware/balance-offline/README.md) |
 | 双轮电角标定 | 12 月 25 日旧记录未通过。12 月 29 日连续两次复测通过，最后一组 M1、M2 正反扫差为 25.41°、22.14°。 | [电角记录](bench-results/balance/stand-20261229-COM3/align-20261229-143943.log) · [判定代码](tools/balance_stand.py#L134-L153) |
-| 离线启动 | 原车日志止于 `OFFLINE READY EN=0,0`。串级版新增 `CASCADE PI-PD` 标识和停机后串口导出。 | [旧版上电日志](bench-results/balance/offline-20261229-COM3/boot.log) · [离线主循环](firmware/balance-offline/main/main.c) |
+| 离线启动 | 原车 COM8 烧录后逐字节回读一致，重启打印 `OFFLINE READY EN=0,0` 和 `CASCADE PI-PD ASSIST`。本版尚未验证松手后的回正与前漂。 | [旧版上电日志](bench-results/balance/offline-20261229-COM3/boot.log) · [离线主循环](firmware/balance-offline/main/main.c) |
 | 主机测试 | `test_control.py` 覆盖控制边界与 24 个简化模型扰动恢复工况，另有标定算法和设备接口测试。模型结果不能代替实车验证。 | [控制器与闭环仿真](tests/balance_stand/test_control.py) · [标定](tests/balance_stand/test_calibration.py) · [设备](tests/p4_devices/test_devices.py) |
 | 持续试立验证 | ESP-IDF 5.5.6 已编译台架 RAM 镜像。模拟闭环运行 16 秒后按键停机，另测失联、过流和标定计时。16 秒是模拟测试输入，固件无试立时限。 | [模拟反馈与故障](tests/balance_stand/test_session.c) · [串口回放测试](tests/balance_stand/test_session.py) |
 
@@ -29,7 +29,7 @@
 
 ## 当前控制算法
 
-[双轮控制器](firmware/balance-stand/main/control.c)每 5 ms 更新姿态估计和直立环，每 4 拍更新一次速度环。`balance_init()` 在接管前清零积分。
+[双轮控制器](firmware/balance-stand/main/control.c)每 5 ms 更新姿态估计和直立环，每 4 拍更新一次速度环。离线版允许轻微手晃，起始俯仰角在固定零点 ±6° 内、三轴陀螺模长 <1.2 rad/s 等条件连续满足约 40 ms 后接管。前 150 ms 由直立 PD、反电动势补偿和差速修正控制，随后启用速度 PI。串口台架的接管流程不变。
 
 | 控制量 | 当前设置 | 试立时要看什么 |
 |---|---|---|

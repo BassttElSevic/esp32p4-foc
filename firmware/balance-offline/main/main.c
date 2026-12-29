@@ -1,4 +1,4 @@
-// Offline balance for a single calibrated vehicle. Reset required after any stop.
+// Only an attempt that reached motor enable or encountered a fault requires reset.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -76,12 +76,16 @@ static bool arm(void)
         p4_panel_sample_t panel;
         if (!gates(0) || p4_panel_poll(&panel)!=ESP_OK) return false;
         int64_t now=esp_timer_get_time();
-        if (released<100) {
+        if (released<50) {
             released=gpio_get_level(BUTTON) && !panel.pressed ? released+1 : 0;
         } else if (panel.pressed) {
             if (!since) since=now;
-            if (now-since>5000000) return false;
-            if (!ready && now-since>=2000000) {
+            if (now-since>5000000) {
+                since=0;
+                released=0;
+                ready=false;
+                light((p4_rgb_t){0,5,5});
+            } else if (!ready && now-since>=500000) {
                 ready=true;
                 light((p4_rgb_t){16,8,0});
             }
@@ -126,46 +130,29 @@ static const char *sample(int enabled, float *dt)
     return NULL;
 }
 
-// Do not treat a hand-held chassis as a zero-rate reference. Use the previously
-// measured offsets and wait for a short interval close to the calibrated pose.
-static const char *wait_upright(const mounting_t *m, float a[3])
+// Seed the controller from a short moving estimate. Never redefine upright
+// from the pose at button release or require the chassis to be motionless.
+static const char *wait_upright(const mounting_t *m, balance_t *b)
 {
-    int good=0, best=0;
-    float dt, speed[2]={0}, closest=180, origin[3]={0};
+    int good=0;
+    float dt, a[3]={0};
     begin_sampling();
     for (int n=0;n<1600;++n) {
         const char *err=sample(0,&dt);
         if (err) return err;
         const float *g=frame.imu.gyro_rad_s;
+        const float *raw=frame.imu.accel_m_s2;
         for (int j=0;j<3;++j) {
-            float x=frame.imu.accel_m_s2[j];
-            a[j]=n ? a[j]+dt/(0.035f+dt)*(x-a[j]) : x;
+            a[j]=n ? a[j]+dt/(0.015f+dt)*(raw[j]-a[j]) : raw[j];
         }
-        for (int i=0;i<2;++i) {
-            float w=frame.wheel[i].speed_rad_s;
-            speed[i]+=dt/(0.025f+dt)*(w-speed[i]);
-        }
-        float norm=sqrtf(dot(a,a));
-        float distance=acosf(fminf(1,fmaxf(-1,dot(a,m->up)/norm)))*360/tau;
-        closest=fminf(closest,distance);
-        bool upright=distance<5.0f && fabsf(norm-9.81f)<0.55f &&
-                     fabsf(dot(a,m->axis)/norm-dot(m->up,m->axis))<0.05f;
-        bool slow=dot(g,g)<0.20f*0.20f && fabsf(speed[0])<0.75f && fabsf(speed[1])<0.75f;
-        if (!good) memcpy(origin,a,sizeof(origin));
-        float variation=0;
-        for (int i=0;i<3;++i) {
-            variation+=(a[i]-origin[i])*(a[i]-origin[i]);
-        }
-        good=upright && slow && variation<0.16f*0.16f ? good+1 : 0;
-        if (good>best) best=good;
-        // The hand-held pose initializes the filter, never the equilibrium.
-        balance_t pose;
-        if (good>=50 && dot(g,g)<0.10f*0.10f && balance_init(&pose,m,a)) {
-            printf("FIXED pitch_deg=%.2f\n",pose.pitch*360/tau);
-            return NULL;
-        }
+        // Check the latest sample too, in case the filtered pose lags a roll away.
+        const float norm=sqrtf(dot(raw,raw));
+        const bool near=fabsf(norm-9.81f)<1.8f && dot(raw,m->up)>0.98480775f*norm; // 10 deg
+        const bool moving_ok=dot(g,g)<1.2f*1.2f &&
+            fabsf(frame.wheel[0].speed_rad_s)<3.5f && fabsf(frame.wheel[1].speed_rad_s)<3.5f;
+        good=near && moving_ok && balance_init_assisted(b,m,a) ? good+1 : 0;
+        if (good>=8) return NULL;
     }
-    printf("WAIT closest_deg=%.2f stable_ms=%d\n",closest,best*PERIOD_MS);
     return "upright";
 }
 
@@ -177,20 +164,20 @@ static const char *run(void)
     if (!(dot(bias,bias)<0.0064f) || p4_devices_set_gyro_bias(bias)!=ESP_OK) return "bias";
     light((p4_rgb_t){0,5,5});
     puts("OFFLINE READY EN=0,0");
-    puts("CASCADE PI-PD");
-    if (!arm()) return "arm";
-    light((p4_rgb_t){10,0,12});
-    float up[3],dt;
-    const char *err=wait_upright(&mount,up);
-    if (err) return err;
-    balance_t b,instant;
-    if (!balance_init(&b,&mount,up)) return "upright";
-    begin_sampling();
-    err=sample(0,&dt);
-    if (err) return err;
-    if (!balance_init(&instant,&mount,frame.imu.accel_m_s2) ||
-        fabsf(instant.pitch-b.pitch)>0.014f ||
-        dot(frame.imu.gyro_rad_s,frame.imu.gyro_rad_s)>0.0144f) return "start_pose";
+    puts("CASCADE PI-PD ASSIST");
+    balance_t b;
+    float dt;
+    const char *err;
+    for (;;) {
+        if (!arm()) return "arm";
+        light((p4_rgb_t){10,0,12});
+        err=wait_upright(&mount,&b);
+        if (!err) break;
+        if (!gates(0) || (strcmp(err,"upright") && strcmp(err,"abort"))) return err;
+        light((p4_rgb_t){0,5,5});
+        printf("RETRY %s EN=0,0\n",err);
+    }
+    printf("FIXED pitch_deg=%.2f\n",b.pitch*360/tau);
     if (!gpio_get_level(BUTTON) || p4_wheel_enable(P4_M1)!=ESP_OK ||
         !gpio_get_level(BUTTON) || p4_wheel_enable(P4_M2)!=ESP_OK) return "enable";
     if (!gates(1) || !gpio_get_level(BUTTON)) return "abort";

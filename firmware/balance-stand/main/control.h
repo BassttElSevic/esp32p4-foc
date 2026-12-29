@@ -13,11 +13,12 @@ typedef struct {
     float ground_speed;                 // chassis speed / wheel radius (rad/s)
     float target_pitch, speed_integral; // outer PI output and I contribution (rad)
     float speed_error_area, outer_dt;
-    unsigned outer_ticks, down_us;
+    unsigned outer_ticks, down_us, capture_us;
 } balance_t;
 
 float electrical(int i, float raw_rad, float zero);
 float dot(const float a[3], const float b[3]);
 bool balance_init(balance_t *b, const mounting_t *m, const float accel[3]);
+bool balance_init_assisted(balance_t *b, const mounting_t *m, const float accel[3]);
 const char *balance_step(balance_t *b, float dt, const float a[3], const float g[3],
                          float w1, float w2);

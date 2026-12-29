@@ -32,14 +32,26 @@ static float tilt(const mounting_t *m, const float a[3])
     return atan2f(dot(e,cross), dot(a,u)-dot(a,e)*dot(u,e));
 }
 
-bool balance_init(balance_t *b, const mounting_t *m, const float a[3])
+static bool init_pose(balance_t *b, const mounting_t *m, const float a[3], bool assisted)
 {
     if (!(fabsf(dot(m->up,m->up)-1) < 0.01f && fabsf(dot(m->axis,m->axis)-1) < 0.01f &&
           fabsf(dot(m->axis,m->up)) < 0.15f && fabsf(m->zero[0]) <= 3.142f &&
-          fabsf(m->zero[1]) <= 3.142f && fabsf(sqrtf(dot(a,a))-9.81f) < 0.6f &&
-          fabsf(dot(a,m->axis)/9.81f-dot(m->up,m->axis)) < 0.05f)) return false;
-    *b = (balance_t){.mount = *m, .pitch = tilt(m,a)};
-    return fabsf(b->pitch) < 0.02618f; // within 1.5 degrees
+          fabsf(m->zero[1]) <= 3.142f && fabsf(sqrtf(dot(a,a))-9.81f) < (assisted ? 1.0f : 0.6f) &&
+          fabsf(dot(a,m->axis)/9.81f-dot(m->up,m->axis)) < (assisted ? 0.10f : 0.05f))) return false;
+    const float pitch = tilt(m,a);
+    if (!(fabsf(pitch) < (assisted ? 0.10471976f : 0.02618f))) return false; // 6 or 1.5 deg
+    *b = (balance_t){.mount=*m, .pitch=pitch, .capture_us=assisted ? 150000 : 0};
+    return true;
+}
+
+bool balance_init(balance_t *b, const mounting_t *m, const float a[3])
+{
+    return init_pose(b,m,a,false);
+}
+
+bool balance_init_assisted(balance_t *b, const mounting_t *m, const float a[3])
+{
+    return init_pose(b,m,a,true);
 }
 
 static void speed_loop(balance_t *b, float dt, float pitch_effort, float trim)
@@ -98,7 +110,14 @@ const char *balance_step(balance_t *b, float dt, const float a[3], const float g
     const float trim = clamp(0.002f*(b->speed[0]-b->speed[1]),0.008f);
     // Differentiate the measured angle only, avoiding kicks at PI setpoint updates.
     const float pitch_effort = pitch_kp*b->pitch + pitch_kd*b->rate + bemf_gain*speed;
-    speed_loop(b,dt,pitch_effort,trim);
+    // During a hand release the wheels must move to catch the chassis. Keep
+    // estimating velocity, but don't integrate that movement as a speed error.
+    if (b->capture_us) {
+        const unsigned elapsed = (unsigned)(dt*1e6f+0.5f);
+        b->capture_us = elapsed < b->capture_us ? b->capture_us-elapsed : 0;
+    } else {
+        speed_loop(b,dt,pitch_effort,trim);
+    }
     const float common = clamp(pitch_effort-pitch_kp*b->target_pitch,q_limit);
     b->q[0] = clamp(common-trim,q_limit);
     b->q[1] = clamp(common+trim,q_limit);

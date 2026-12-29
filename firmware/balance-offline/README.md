@@ -4,7 +4,7 @@
 
 **公开版说明**　下文记录原车实验。公开版使用禁能占位配置，见[移植指南第 6 节](../../代码移植与小车调试指南.md#6-生成本车离线版并部署)。
 
-**直立零点**　离线版固定使用 `VEHICLE_MOUNT.up`。原车取 [12 月 29 日直立记录](../../bench-results/balance/stand-20261229-COM3/stand-20261229-144310.log)中 15.365–20.000 s 的三轴加速度均值并归一化。手扶姿态仅用于估计初始倾角，不会重设零点。串口台架仍按当次姿态执行 `TRIM`。
+**直立零点**　离线版固定使用 `VEHICLE_MOUNT.up`。原车的零点对应[12 月 29 日 Axis 标定](../../bench-results/balance/stand-20261229-COM3/axis-20261229-144151.log)下的俯仰角 **+1.302°**。按 `tilt()` 的符号约定，从原始 `up` 出发，绕标定正轴按右手定则旋转 −1.302° 即得新零点。此偏移直接相对 Axis 标定计算，不叠加到此前的站稳均值。手扶姿态仅用于估计初始倾角。串口台架仍按当次姿态执行 `TRIM`。
 
 **历史实测**　2026-12-29 [离线镜像回读](../../bench-results/balance/offline-20261229-COM3/program-20261229-144925.log)通过，[启动日志](../../bench-results/balance/offline-20261229-COM3/boot.log)确认禁能待机。现场观察到松手直立约一分钟后受推亮红灯，未采集停机日志。[该轮试验](../../bench-results/balance/stand-20261229-COM3/README.md)使用旧控制器。
 
@@ -16,11 +16,11 @@
 |---|---|---|
 | 1　上电自启 | ROM 从 SPI Flash 启动，原车二级引导程序从 `0x10000` 加载应用。 | [原车启动记录](../../bench-results/balance/offline-20261225-COM3/boot.log) · `app_main()` |
 | 2　硬件自检 | 先拉低两路 EN，设置 PWM、ADC、编码器和 IMU，禁能下测电流零点。检查 EN 回读、面板、IMU ID 和板卡 MAC。失败时禁能并打印 `INIT failed`。 | [p4_devices_init()](../components/p4_devices/devices.c) · `app_main()` |
-| 3　青灯待机 | 载入电角偏置、俯仰轴、直立方向和陀螺零偏。打印 `OFFLINE READY EN=0,0` 和 `CASCADE PI-PD`，双轮禁能。 | `run()` |
-| 4　按键确认 | 按键先连续释放约 200 ms，再长按满 2 s 亮橙灯，松开才继续。短按会重新等待，持续按住超过 5 s 会退出。 | `arm()` · [p4_panel_poll()](../components/p4_devices/panel.c) |
-| 5　紫灯等待直立 | 禁能采样最多 1600 拍，约 8 s。先用固定直立方向附近 5° 粗筛，检查加速度、角速度和轮速稳定至少 50 拍（约 250 ms），再等待初始俯仰角处于 1.5° 内。通过后打印 `FIXED pitch_deg=…`。超时返回 `upright`。 | `wait_upright()` |
-| 6　复核起姿 | 检查安装参数、重力和相对固定零点的初始倾角。再读一帧，要求两次倾角差不超过 0.014 rad，陀螺模长不超过 0.12 rad/s。 | `balance_init()` · `run()` |
-| 7　绿灯接管 | 依次给 M1、M2 写入中性 PWM 并使能，确认按键释放、双 EN 均为高，亮绿灯。 | [p4_wheel_enable()](../components/p4_devices/wheel.c) |
+| 3　青灯待机 | 载入电角偏置、俯仰轴、直立方向和陀螺零偏。打印 `OFFLINE READY EN=0,0` 和 `CASCADE PI-PD ASSIST`，双轮禁能。 | `run()` |
+| 4　按键确认 | 青灯时先松开旋钮约 0.1 s，再按住约 0.5 s，亮橙灯后松开。 | `arm()` · [p4_panel_poll()](../components/p4_devices/panel.c) |
+| 5　紫灯等待直立 | 双轮禁能，最多等待约 8 s。允许轻微手晃，滤波后初始俯仰角在固定零点 ±6° 内、三轴陀螺模长 <1.2 rad/s 等接管条件连续满足约 40 ms 即可。 | `wait_upright()` |
+| 6　等待或取消 | 姿态不合适时继续等待。紫灯期间按旋钮或等待超时，返回青灯待机，可直接重新按键。 | `run()` |
+| 7　绿灯接管 | 依次给 M1、M2 写入中性 PWM 并使能，确认按键释放、双 EN 均为高，亮绿灯。接管后的前 150 ms 仅用直立 PD、反电动势补偿和差速修正，随后启用速度 PI。 | [p4_wheel_enable()](../components/p4_devices/wheel.c) · `run()` |
 | 8　定时采样 | 目标周期 5 ms（200 Hz）。读两轮相电流、角码和速度，再取新 IMU 帧。按 IMU 时间戳差计算 `dt`。检查按键、EN、速度有效性、电流和时序。 | `sample()` |
 | 9　估计车身姿态 | 将陀螺投影到俯仰轴得到 `rate`，积分得到 `pitch`。加速度模长接近重力时，用限幅后的重力倾角误差校正，降低积分漂移。 | `balance_step()` |
 | 10　估计车速 | 用 `{-w1,w2}` 统一轮速方向，滤去高频波动。车速估计还要计入车身自身的俯仰转动。 | `balance_step()` |
