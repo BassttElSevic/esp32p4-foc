@@ -64,7 +64,7 @@ static void guards(void)
     expect(balance_step(&b,0.012001f,upright,still,0,0),"dt");
     expect(balance_step(&b,NAN,upright,still,0,0),"dt");
     expect(balance_step(&b,0.005f,still,still,0,0),"imu");
-    expect(balance_step(&b,0.005f,(float[]){0,9.81f,0},still,0,0),"imu");
+    expect(balance_step(&b,0.005f,(float[]){21,0,0},still,0,0),"imu");
     expect(balance_step(&b,0.005f,upright,(float[]){NAN,0,0},0,0),"imu");
     expect(balance_step(&b,0.005f,upright,still,-15,0),"encoder");
     expect(balance_step(&b,0.005f,upright,still,0,NAN),"encoder");
@@ -73,21 +73,21 @@ static void guards(void)
     assert(!balance_step(&b,0.005f,upright,still,-2,2));
     assert(b.speed[0] > 0 && b.speed[0] == b.speed[1]);
     assert(b.travel[0] > 0 && b.travel[0] == b.travel[1]);
-    b.travel[0] = 0.72f;
-    expect(balance_step(&b,0.005f,upright,still,0,0),"mismatch");
-    b.travel[0] = b.travel[1] = 3.51f;
-    expect(balance_step(&b,0.005f,upright,still,0,0),"travel");
+    b.travel[0] = 3.51f;
+    assert(!balance_step(&b,0.005f,upright,still,0,0));
+    const char *fault=NULL;
+    for (int n=0; n<30 && !fault; ++n)
+        fault=balance_step(&b,0.005f,upright,still,-9,9);
+    expect(fault,"overspeed");
 }
 
 static void fall_and_clipping(void)
 {
-    const float limit = 3.14159265359f/6.0f; // 30 degrees
-    // Keep gravity correction inactive so the injected pitch stays exact.
-    const float accel[] = {12,0,0};
     for (int s=-1; s<=1; s+=2) {
+        const float accel[] = {12,0,0}, down[] = {0,0,s*9.81f};
         balance_t b;
         assert(balance_init(&b,&mount,upright));
-        b.pitch = s*nextafterf(limit,0);
+        b.pitch = s*0.55f;
         for (int n=0; n<100; ++n) {
             assert(!balance_step(&b,0.005f,accel,still,0,0));
             assert(b.q[0] == s*0.075f && b.q[1] == s*0.075f);
@@ -96,13 +96,37 @@ static void fall_and_clipping(void)
         assert(!balance_step(&b,0.005f,accel,still,0,0));
         assert(s*b.q[0] > 0 && s*b.q[0] < 0.075f && b.q[0] == b.q[1]);
 
-        b.pitch = s*limit;
-        expect(balance_step(&b,0.005f,accel,still,0,0),"fall");
-        b.pitch = s*nextafterf(limit,1);
-        expect(balance_step(&b,0.005f,accel,still,0,0),"fall");
-        b.pitch = 0;
-        assert(!balance_step(&b,0.005f,upright,(float[]){0,s*2.49f,0},0,0));
-        expect(balance_step(&b,0.005f,upright,(float[]){0,s*2.5f,0},0,0),"fall");
+        for (int n=0; n<29; ++n)
+            assert(!balance_step(&b,0.005f,down,still,0,0));
+        assert(!balance_step(&b,0.005f,down,(float[]){0,-s*2.6f,0},0,0));
+        assert(b.down_us==0);
+        for (int n=0; n<29; ++n)
+            assert(!balance_step(&b,0.005f,down,still,0,0));
+        expect(balance_step(&b,0.005f,down,still,0,0),"fall");
+    }
+}
+
+static void speed_pi(void)
+{
+    for (int s=-1; s<=1; s+=2) {
+        balance_t b;
+        assert(balance_init(&b,&mount,upright));
+        for (int n=0; n<3; ++n) {
+            assert(!balance_step(&b,0.005f,upright,still,-s,s));
+            assert(b.target_pitch==0);
+        }
+        assert(!balance_step(&b,0.005f,upright,still,-s,s));
+        assert(s*b.target_pitch<0 && s*b.speed_integral<0);
+        const float saved=b.speed_integral;
+        b.pitch=s*0.2f;
+        for (int n=0; n<100; ++n)
+            assert(!balance_step(&b,0.005f,upright,still,-s,s));
+        assert(b.speed_integral==saved);
+        assert(balance_init(&b,&mount,upright));
+        assert(b.target_pitch==0 && b.speed_integral==0 && b.outer_ticks==0);
+        for (int n=0; n<4; ++n)
+            assert(!balance_step(&b,0.005f,upright,(float[]){0,s*0.1f,0},s*0.1f,-s*0.1f));
+        assert(b.ground_speed==0 && b.target_pitch==0);
     }
 }
 
@@ -111,6 +135,7 @@ int main(void)
     signs();
     guards();
     fall_and_clipping();
+    speed_pi();
     puts("Balance orientation, electrical angle, wheel signs and stop guards passed.");
     return 0;
 }

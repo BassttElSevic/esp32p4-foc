@@ -15,10 +15,11 @@ def main():
     flags = ["-msse2", "-mfpmath=sse"] if arch in {"mingw32", "i386", "i486", "i586", "i686"} else []
     with tempfile.TemporaryDirectory() as work:
         exe = Path(work) / ("balance.exe" if os.name == "nt" else "balance")
-        subprocess.run([cc, *flags, "-std=c11", "-Wall", "-Wextra", "-Werror",
-                        "-I" + MAIN, "test_control.c", MAIN + "/control.c",
-                        "-lm", "-o", str(exe)], cwd=TEST, check=True)
-        subprocess.run([str(exe)], cwd=TEST, check=True, timeout=10)
+        for source in ("test_control.c", "test_cascade.c"):
+            subprocess.run([cc, *flags, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-I" + MAIN, source, MAIN + "/control.c",
+                            "-lm", "-o", str(exe)], cwd=TEST, check=True)
+            subprocess.run([str(exe)], cwd=TEST, check=True, timeout=10)
 
 
 if __name__ == "__main__":

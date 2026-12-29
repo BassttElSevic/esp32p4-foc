@@ -10,6 +10,10 @@ typedef struct {
 typedef struct {
     mounting_t mount;
     float pitch, rate, speed[2], travel[2], q[2];
+    float ground_speed;                 // chassis speed / wheel radius (rad/s)
+    float target_pitch, speed_integral; // outer PI output and I contribution (rad)
+    float speed_error_area, outer_dt;
+    unsigned outer_ticks, down_us;
 } balance_t;
 
 float electrical(int i, float raw_rad, float zero);

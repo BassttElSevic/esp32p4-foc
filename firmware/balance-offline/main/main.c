@@ -20,9 +20,45 @@ static p4_sample_t frame;
 static TickType_t tick;
 static int64_t last;
 
+enum { TRACE_SIZE = 2000 / PERIOD_MS };
+typedef struct {
+    int64_t us;
+    float pitch, rate, target_pitch, ground_speed, speed_integral, q[2];
+} trace_row_t;
+static trace_row_t trace[TRACE_SIZE];
+static int trace_next, trace_count;
+
 static bool gates(int level)
 {
     return gpio_get_level(EN1)==level && gpio_get_level(EN2)==level;
+}
+
+// Only record completed updates. Failed steps can leave the previous q in b.
+static void record_step(int64_t us, const balance_t *b)
+{
+    trace[trace_next]=(trace_row_t){
+        .us=us, .pitch=b->pitch, .rate=b->rate, .target_pitch=b->target_pitch,
+        .ground_speed=b->ground_speed, .speed_integral=b->speed_integral,
+        .q={b->q[0],b->q[1]}
+    };
+    trace_next=(trace_next+1)%TRACE_SIZE;
+    if (trace_count<TRACE_SIZE) ++trace_count;
+}
+
+static void dump_trace(void)
+{
+    if (!trace_count || !gates(0)) return;
+    printf("TRACE samples=%d t0=enabled completed_updates_only\n",trace_count);
+    puts("T,t_us,pitch_rad,rate_rad_s,target_pitch_rad,ground_speed_rad_s,speed_integral_rad,q1_ratio,q2_ratio");
+    int first=(trace_next+TRACE_SIZE-trace_count)%TRACE_SIZE;
+    for (int i=0;i<trace_count;++i) {
+        if (!(i%8)) vTaskDelay(1);
+        const trace_row_t *r=&trace[(first+i)%TRACE_SIZE];
+        printf("T,%lld,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
+               (long long)r->us,r->pitch,r->rate,r->target_pitch,r->ground_speed,
+               r->speed_integral,r->q[0],r->q[1]);
+    }
+    puts("TRACE END");
 }
 
 static void light(p4_rgb_t c)
@@ -92,10 +128,10 @@ static const char *sample(int enabled, float *dt)
 
 // Do not treat a hand-held chassis as a zero-rate reference. Use the previously
 // measured offsets and wait for a short interval close to the calibrated pose.
-static const char *wait_upright(mounting_t *m, float a[3])
+static const char *wait_upright(const mounting_t *m, float a[3])
 {
     int good=0, best=0;
-    float dt, speed[2]={0}, closest=180, origin[3]={0}, sum[3]={0};
+    float dt, speed[2]={0}, closest=180, origin[3]={0};
     begin_sampling();
     for (int n=0;n<1600;++n) {
         const char *err=sample(0,&dt);
@@ -115,22 +151,17 @@ static const char *wait_upright(mounting_t *m, float a[3])
         bool upright=distance<5.0f && fabsf(norm-9.81f)<0.55f &&
                      fabsf(dot(a,m->axis)/norm-dot(m->up,m->axis))<0.05f;
         bool slow=dot(g,g)<0.20f*0.20f && fabsf(speed[0])<0.75f && fabsf(speed[1])<0.75f;
-        if (!good) {
-            memcpy(origin,a,sizeof(origin));
-            memset(sum,0,sizeof(sum));
-        }
+        if (!good) memcpy(origin,a,sizeof(origin));
         float variation=0;
         for (int i=0;i<3;++i) {
             variation+=(a[i]-origin[i])*(a[i]-origin[i]);
-            sum[i]+=a[i];
         }
         good=upright && slow && variation<0.16f*0.16f ? good+1 : 0;
         if (good>best) best=good;
-        if (good>=50 && dot(g,g)<0.10f*0.10f) {
-            // Local trim only for this attempt, within the measured upright cone.
-            float length=sqrtf(dot(sum,sum));
-            for (int i=0;i<3;++i) m->up[i]=sum[i]/length;
-            printf("TRIM delta_deg=%.2f up=%.4f,%.4f,%.4f\n",distance,m->up[0],m->up[1],m->up[2]);
+        // The hand-held pose initializes the filter, never the equilibrium.
+        balance_t pose;
+        if (good>=50 && dot(g,g)<0.10f*0.10f && balance_init(&pose,m,a)) {
+            printf("FIXED pitch_deg=%.2f\n",pose.pitch*360/tau);
             return NULL;
         }
     }
@@ -141,11 +172,12 @@ static const char *wait_upright(mounting_t *m, float a[3])
 
 static const char *run(void)
 {
-    mounting_t mount=VEHICLE_MOUNT;
+    const mounting_t mount=VEHICLE_MOUNT;
     const float bias[3]=VEHICLE_BIAS;
     if (!(dot(bias,bias)<0.0064f) || p4_devices_set_gyro_bias(bias)!=ESP_OK) return "bias";
     light((p4_rgb_t){0,5,5});
     puts("OFFLINE READY EN=0,0");
+    puts("CASCADE PI-PD");
     if (!arm()) return "arm";
     light((p4_rgb_t){10,0,12});
     float up[3],dt;
@@ -162,6 +194,7 @@ static const char *run(void)
     if (!gpio_get_level(BUTTON) || p4_wheel_enable(P4_M1)!=ESP_OK ||
         !gpio_get_level(BUTTON) || p4_wheel_enable(P4_M2)!=ESP_OK) return "enable";
     if (!gates(1) || !gpio_get_level(BUTTON)) return "abort";
+    const int64_t start=esp_timer_get_time();
     light((p4_rgb_t){0,18,0});
     tick+=pdMS_TO_TICKS(4);
     for (;;) {
@@ -175,6 +208,7 @@ static const char *run(void)
             float angle=electrical(i,frame.wheel[i].angle_rad,mount.zero[i]);
             if (p4_wheel_set_dq(i,angle,0,b.q[i])!=ESP_OK) return "pwm";
         }
+        record_step(last-start,&b);
     }
 }
 
@@ -195,4 +229,5 @@ void app_main(void)
     light((p4_rgb_t){12,0,0});
     printf("OFF %s EN=%d,%d peak_mA=%.1f,%.1f dt_max=%d\n",reason,
            gpio_get_level(EN1),gpio_get_level(EN2),peak[0],peak[1],max_dt);
+    dump_trace();
 }
