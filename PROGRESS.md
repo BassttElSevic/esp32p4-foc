@@ -12,7 +12,7 @@
 |---|---|---|
 | 单电机 FOC 速度环与电流环 | **已实现串级 PI**，[配置](firmware/foc/main/foc_parameters.h#L66-L82) 中 `USE_CURRENT_LOOP=1` | [速度 PI](firmware/foc/main/main.c#L798-L819) 输出 `iq_ref`，内环以 `id_ref=0`、`iq_ref` 为目标，经过 d、q 电流 PI 输出调制指令。 |
 | 双轮直立旧版 | **实车历史基线** | 轮速与姿态项直接相加，没有速度积分器或独立的目标倾角。 |
-| 双轮串级控制 | **已实现，待实车对照** | [台架版](firmware/balance-stand/main/main.c)和[离线版](firmware/balance-offline/main/main.c)共用 `balance_step()`。速度 PI 外环输出目标倾角，直立 PD 内环计算 q 轴电压调制比，相电流用于监测和保护。 |
+| 双轮串级控制 | **离线版已实车直立，待量化对照** | [台架版](firmware/balance-stand/main/main.c)和[离线版](firmware/balance-offline/main/main.c)共用 `balance_step()`。速度 PI 外环输出目标倾角，直立 PD 内环计算 q 轴电压调制比，相电流用于监测和保护。 |
 
 ## 已经验证了什么
 
@@ -21,7 +21,8 @@
 | 双轮和 IMU 静态自检 | 通过。200 次禁能采样，最大间隔 5.007 ms，M1、M2 峰值相电流分别为 6.4、9.2 mA，结束时两路 EN 均为低。 | [自检条件与结果](bench-results/balance/20261225-015316-COM3/README.md) · [串口记录](bench-results/balance/20261225-015316-COM3/check-20261225-015316.log) |
 | 车身安装方向 | 俯仰轴接近 IMU 的 −Y。台架每次按扶车姿态执行 `TRIM`。原车离线版将 `VEHICLE_MOUNT.up` 固定在原始 Axis 标定下的 +1.302°，不叠加此前的站稳均值偏移。 | [Axis 记录](bench-results/balance/stand-20261229-COM3/axis-20261229-144151.log) · [离线零点与接管流程](firmware/balance-offline/README.md) |
 | 双轮电角标定 | 12 月 25 日旧记录未通过。12 月 29 日连续两次复测通过，最后一组 M1、M2 正反扫差为 25.41°、22.14°。 | [电角记录](bench-results/balance/stand-20261229-COM3/align-20261229-143943.log) · [判定代码](tools/balance_stand.py#L134-L153) |
-| 离线启动 | 原车 COM8 烧录后逐字节回读一致，重启打印 `OFFLINE READY EN=0,0` 和 `CASCADE PI-PD ASSIST`。本版尚未验证松手后的回正与前漂。 | [旧版上电日志](bench-results/balance/offline-20261229-COM3/boot.log) · [离线主循环](firmware/balance-offline/main/main.c) |
+| 离线启动 | 原车 COM8 烧录后逐字节回读一致，重启打印 `OFFLINE READY EN=0,0` 和 `CASCADE PI-PD ASSIST`。 | [离线主循环](firmware/balance-offline/main/main.c) |
+| 离线串级直立 | 原车使用 Axis +1.302° 零点和零速给定，能够立起，站稳后未观察到持续前走。 | 2026-12-29 现场反馈，固件源码 `8690578`。本次未记录直立时长和位移，轻推恢复能力待验证。 |
 | 主机测试 | `test_control.py` 覆盖控制边界与 24 个简化模型扰动恢复工况，另有标定算法和设备接口测试。模型结果不能代替实车验证。 | [控制器与闭环仿真](tests/balance_stand/test_control.py) · [标定](tests/balance_stand/test_calibration.py) · [设备](tests/p4_devices/test_devices.py) |
 | 持续试立验证 | ESP-IDF 5.5.6 已编译台架 RAM 镜像。模拟闭环运行 16 秒后按键停机，另测失联、过流和标定计时。16 秒是模拟测试输入，固件无试立时限。 | [模拟反馈与故障](tests/balance_stand/test_session.c) · [串口回放测试](tests/balance_stand/test_session.py) |
 
